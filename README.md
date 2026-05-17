@@ -14,7 +14,7 @@
               ▼
 ┌──────────────────────────────────────┐
 │ PostgreSQL - Ingestion Schema        │
-│ (raw_buildings, raw_addresses, etc) │
+│ (raw_buildings, raw_addresses, etc)  │
 └──────────────┬───────────────────────┘
                │
                ▼
