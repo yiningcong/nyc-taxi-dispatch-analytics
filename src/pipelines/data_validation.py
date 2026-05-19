@@ -1,4 +1,4 @@
-from pydantic import BaseModel, validator, Field
+from pydantic import BaseModel, field_validator, Field
 from typing import Optional
 from datetime import datetime
 
@@ -9,7 +9,7 @@ class BuildingMessage(BaseModel):
     building_type: Optional[str] = None
     created_at: datetime
     
-    @validator('building_id')
+    @field_validator('building_id')
     def validate_building_id(cls, v):
         if not v or len(v) < 3:
             raise ValueError("Invalid building_id")
@@ -30,7 +30,7 @@ class MeterReadingMessage(BaseModel):
     reading_date: datetime
     consumption_kwh: float
     
-    @validator('consumption_kwh')
+    @field_validator('consumption_kwh')
     def validate_consumption(cls, v):
         if v < 0:
             raise ValueError("Consumption cannot be negative")
