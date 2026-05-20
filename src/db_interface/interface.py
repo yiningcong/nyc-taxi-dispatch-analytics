@@ -360,6 +360,103 @@ class DBInterface:
             result = session.execute(query).scalar()
             return result or 0
         except Exception as e:
+            session.rollback()
+            logger.error(f"Integrity error inserting meter reading: {e}")
+            raise
+
+        except SQLAlchemyError as e:
+            session.rollback()
+            logger.error(f"Database error inserting meter reading: {e}")
+            raise
+
+        finally:
+            session.close()
+
+    def verify_record_exists(
+        self, table_schema: str, table_name: str, record_id: UUID
+    ) -> bool:
+        """Verify a record was successfully inserted.
+
+        Args:
+            table_schema (str): Schema name (e.g., 'ingestion')
+            table_name (str): Table name (e.g., 'raw_buildings')
+            record_id (UUID): UUID of record to verify
+
+        Returns:
+            True if record exists, False otherwise
+        """
+        session = self.SessionLocal()
+        try:
+            query = text(f"""
+                SELECT EXISTS(
+                    SELECT 1 FROM {table_schema}.{table_name} 
+                    WHERE id = :id AND is_deleted = FALSE
+                )                 
+            """)
+            result = session.excute(query, {"id": record_id}).scalar()
+            return result
+        except Exception as e:
+            logger.error(f"Error verifying record: {e}")
+            return False
+        finally:
+            session.close()
+
+    def get_record_by_external_id(
+        self,
+        table_schema: str,
+        table_name: str,
+        external_id_column: str,
+        external_id_value: str,
+    ) -> Optional[Dict[str, Any]]:
+        """Fetch a record by external ID.
+
+        Args:
+            table_schema (str): Schema name
+            table_name (str): Table name
+            external_id_column (str): External ID column name (e.g., 'building_id')
+            external_id_value (str): External ID value
+
+        Returns:
+            Dictionary of record data, or None if not found
+        """
+        session = self.SessionLocal
+        try:
+            query = text(f"""
+                SELECT * FROM {table_schema}.{table_name}
+                where {external_id_column} = :external_id AND is_deleted = FALSE
+                LIMIT 1  
+            """)
+            result = (
+                session.execute(query, {"external_id": external_id_value})
+                .mappings()
+                .first()
+            )
+            return dict(result) if result else None
+        except Exception as e:
+            logger.error(f"Error fetching record: {e}")
+            return None
+        finally:
+            session.close()
+
+    def count_records(self, table_schema: str, table_name: str) -> int:
+        """Count total records in a table.
+
+        Args:
+            table_schema (str): Schema name
+            table_name (str): Table name
+
+        Returns:
+            Count of records where is_deleted=False
+        """
+        session = self.SessionLocal
+        try:
+            query = text(f"""
+                SELECT COUNT(*) FROM {table_schema}.{table_name}
+                WHERE is_deleted = FALSE  
+            """)
+            result = session.execute(query).scalar()
+            return result or 0
+        except Exception as e:
             logger.error(f"Error counting records: {e}")
             return 0
         finally:
