@@ -1,7 +1,7 @@
 """Pydantic schema for Kafka event validation."""
 
 from pydantic import BaseModel, Field, field_validator, ConfigDict
-from datetime import datetime
+from datetime import datetime, timezone
 from typing import Optional
 from enum import Enum
 
@@ -23,7 +23,9 @@ class BuildingEventSchema(BaseModel):
 
     model_config = ConfigDict(str_strip_whitespace=True)
 
-    event_type: str = Field("building.created", description="Event type identifier") # Automatically validates this is a string with BaseModel's built-in validation
+    event_type: str = Field(
+        "building.created", description="Event type identifier"
+    )  # Automatically validates this is a string with BaseModel's built-in validation
     building_id: str = Field(
         ..., min_length=3, description="Unique building identifier"
     )
@@ -32,7 +34,7 @@ class BuildingEventSchema(BaseModel):
         None, description="Building classification"
     )
     created_at: datetime = Field(
-        default_factory=datetime.now(datetime.timezone.utc),
+        default_factory=lambda: datetime.now(timezone.utc),
         description="Event creation timestamp",
     )
 
@@ -61,7 +63,7 @@ class AddressEventSchema(BaseModel):
     )
     country: str = Field("USA", max_length=100, description="Country name")
     created_at: datetime = Field(
-        default_factory=datetime.now(datetime.timezone.utc()),
+        default_factory=lambda: datetime.now(timezone.utc),
         description="Event creation timestamp",
     )
 
@@ -87,9 +89,11 @@ class MeterReadingEventSchema(BaseModel):
     )
     unit: str = Field("kWh", description="Unit of measurement")
     created_at: datetime = Field(
-        default_factory=datetime.now(datetime.timezone.utc()),
+        default_factory=lambda: datetime.now(timezone.utc),
         description="Event creation timestamp",
     )
+    # lambda: creates an anonymous, executable function that returns the exact current time in Coordinated Universal Time (UTC) whenever it is called.
+    # It acts exactly like writing def get_time(): return ....
 
     @field_validator("consumption_kwh")
     def validate_consumption(cls, v):
@@ -106,21 +110,22 @@ EVENT_SCHEMA_MAP = {
     "meter.reading": MeterReadingEventSchema,
 }
 
+
 def validate_kafka_message(payload: dict, event_type: str) -> BaseModel:
     """Validate Kafka message payload against appropriate schema.
-    
+
     Args:
         payload: Raw message dictionary from Kafka
         event_type: Type of event to validate against
-        
+
     Returns:
         Validated Pydantic model instance
-        
+
     Raises:
         ValueError: If event_type not supported
         ValidationError: If payload doesn't match schema
     """
-    
+
     if event_type not in EVENT_SCHEMA_MAP:
         raise ValueError(f"Unknown event_type: {event_type}")
 

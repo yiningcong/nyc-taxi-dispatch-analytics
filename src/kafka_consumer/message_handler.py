@@ -24,7 +24,7 @@ def handle_building_created(
         )
         # Verify insertion
         is_verified = db_interface.verify_record_exists(
-            "ingestion", "raw_building", record_id
+            "ingestion", "raw_buildings", record_id
         )
         if not is_verified:
             raise Exception(f"Failed to verify building insertion: {record_id}")

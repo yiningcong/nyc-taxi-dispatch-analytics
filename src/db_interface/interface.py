@@ -77,17 +77,18 @@ class DBInterface:
                     (:building_id, :name, :building_type, NOW(),NOW())
                 ON CONFLICT (building_id)
                 DO UPDATE SET
-                    name=EXCLUDED.name
+                    name=EXCLUDED.name,
                     building_type=EXCLUDED.building_type,
                     updated_at=NOW()
                 RETURNING id
             """)
+            building_type_value = getattr(building_type, "value", building_type)
             result = session.execute(
                 query,
                 {
                     "building_id": building_id,
                     "name": name,
-                    "building_type": building_type,
+                    "building_type": building_type_value,
                 },
             )
             session.commit()
@@ -148,13 +149,13 @@ class DBInterface:
                 INSERT INTO ingestion.raw_addresses
                     (address_id, building_id, street, city, postal_code, country, created_at, updated_at)
                 VALUES
-                    (:address_id, :building_id, :street, :city, postal_code, :country, NOW(), NOW())
+                    (:address_id, :building_id, :street, :city, :postal_code, :country, NOW(), NOW())
                 ON CONFLICT(address_id)
                 DO UPDATE SET
                     street=EXCLUDED.street,
-                    city=EXCLUDED.city
-                    postal_code=EXCLUDED.postal_code
-                    country=EXCLUDED.country
+                    city=EXCLUDED.city,
+                    postal_code=EXCLUDED.postal_code,
+                    country=EXCLUDED.country,
                     updated_at=NOW()
                 RETURNING id        
             """)
@@ -178,7 +179,7 @@ class DBInterface:
                     "extra_fields": {
                         "address_id": address_id,
                         "building_id": building_id,
-                        "record_id": record_id,
+                        "record_id": str(record_id),
                     }
                 },
             )
@@ -230,9 +231,9 @@ class DBInterface:
                     (:meter_id, :building_id, :reading_date, :consumption_kwh, :unit, NOW(), NOW())
                 ON CONFLICT(meter_id)
                 DO UPDATE SET
-                    consumption_kwh = EXCLUDED.consumption_kwh
-                    reading_date = EXCLUDED.reading_date
-                    unit = EXCLUDED.unit
+                    consumption_kwh = EXCLUDED.consumption_kwh,
+                    reading_date = EXCLUDED.reading_date,
+                    unit = EXCLUDED.unit,
                     updated_at = NOW()
                 RETURNING id      
             """)
@@ -296,7 +297,7 @@ class DBInterface:
                     WHERE id = :id AND is_deleted = FALSE
                 )                 
             """)
-            result = session.excute(query, {"id": record_id}).scalar()
+            result = session.execute(query, {"id": record_id}).scalar()
             return result
         except Exception as e:
             logger.error(f"Error verifying record: {e}")
@@ -322,7 +323,7 @@ class DBInterface:
         Returns:
             Dictionary of record data, or None if not found
         """
-        session = self.SessionLocal
+        session = self.SessionLocal()
         try:
             query = text(f"""
                 SELECT * FROM {table_schema}.{table_name}
@@ -351,7 +352,7 @@ class DBInterface:
         Returns:
             Count of records where is_deleted=False
         """
-        session = self.SessionLocal
+        session = self.SessionLocal()
         try:
             query = text(f"""
                 SELECT COUNT(*) FROM {table_schema}.{table_name}
@@ -393,7 +394,7 @@ class DBInterface:
                     WHERE id = :id AND is_deleted = FALSE
                 )                 
             """)
-            result = session.excute(query, {"id": record_id}).scalar()
+            result = session.execute(query, {"id": record_id}).scalar()
             return result
         except Exception as e:
             logger.error(f"Error verifying record: {e}")
@@ -419,7 +420,7 @@ class DBInterface:
         Returns:
             Dictionary of record data, or None if not found
         """
-        session = self.SessionLocal
+        session = self.SessionLocal()
         try:
             query = text(f"""
                 SELECT * FROM {table_schema}.{table_name}
@@ -448,7 +449,7 @@ class DBInterface:
         Returns:
             Count of records where is_deleted=False
         """
-        session = self.SessionLocal
+        session = self.SessionLocal()
         try:
             query = text(f"""
                 SELECT COUNT(*) FROM {table_schema}.{table_name}
@@ -475,4 +476,3 @@ class DBInterface:
         """Close all connections in the pool."""
         self.engine.dispose()
         logger.info("Database connections closed")
-        return cls(db_url)

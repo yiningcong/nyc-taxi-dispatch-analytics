@@ -14,7 +14,7 @@ class DatabaseConfig(BaseModel):
 
     dialect: DBDialectEnum = DBDialectEnum.POSTGRESQL
     host: str = "localhost"
-    port: int = 5432
+    port: int = 5433
     username: str = "postgres"
     password: str = "password"
     database: str = "energy_pipeline_db"
@@ -61,7 +61,7 @@ class Settings(BaseSettings):
 
     # Database
     db_host: str = "localhost"
-    db_port: int = 5432
+    db_port: int = 5433
     db_username: str = "postgres"
     db_password: str = "password"
     db_name: str = "energy_pipeline_db"
