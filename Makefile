@@ -16,23 +16,27 @@ help:
 
 setup:
 	@echo "Installing dependencies..."
-	poetry install
-	pre-commit install
+	poetry install --with dev --no-root
+	@if command -v pre-commit >/dev/null 2>&1; then \
+		pre-commit install; \
+	else \
+		echo "pre-commit not found; skipping git hook installation"; \
+	fi
 	@echo "✓ Setup complete!"
 
 test:
 	@echo "Running tests with coverage..."
-	pytest tests/ -v --cov=src --cov-report=html
+	poetry run pytest tests/ -v --cov=src --cov-report=html
 	@echo "✓ Coverage report: htmlcov/index.html"
 
 lint:
 	@echo "Checking code style..."
-	ruff check src/ tests/
+	poetry run ruff check src/ tests/
 	@echo "✓ Linting complete!"
 
 format:
 	@echo "Auto-formatting code..."
-	ruff format src/ tests/
+	poetry run ruff format src/ tests/
 	@echo "✓ Formatting complete!"
 
 docker-up:
@@ -40,9 +44,9 @@ docker-up:
 	docker-compose up -d
 	@echo "Waiting for services to be ready..."
 	sleep 3
-	docker-compose exec postgres psql -U postgres -c "CREATE DATABASE energy_pipeline_test;" || true
+	docker-compose exec -T postgres psql -U postgres -c "CREATE DATABASE energy_pipeline_test;" || true
 	@echo "✓ Containers started!"
-	@echo "  PostgreSQL:  localhost:5432"
+	@echo "  PostgreSQL:  localhost:5433"
 	@echo "  Kafka:       localhost:9092"
 	@echo "  Zookeeper:   localhost:2181"
 
@@ -53,7 +57,7 @@ docker-down:
 
 init-db:
 	@echo "Initializing database schema..."
-	docker-compose exec postgres psql -U postgres -d energy_pipeline_db < scripts/001_initial_schema.sql
+	docker-compose exec -T postgres psql -U postgres -d energy_pipeline_db < scripts/001_initial_schema.sql
 	@echo "✓ Database schema initialized!"
 
 run-consumer:
