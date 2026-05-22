@@ -8,10 +8,10 @@ CREATE SCHEMA IF NOT EXISTS ingestion;
 CREATE TABLE IF NOT EXISTS ingestion.raw_buildings (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
     building_id VARCHAR(255) UNIQUE NOT NULL,
-    name VARCHAR(255) NOT NULL,
+    name VARCHAR(255) NOT NULL, -- noqa: RF04
     building_type VARCHAR(100),
-    created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
-    updated_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
+    created_at TIMESTAMP WITH TIME ZONE DEFAULT current_timestamp,
+    updated_at TIMESTAMP WITH TIME ZONE DEFAULT current_timestamp,
     is_deleted BOOLEAN DEFAULT FALSE
 );
 
@@ -24,8 +24,8 @@ CREATE TABLE IF NOT EXISTS ingestion.raw_addresses (
     city VARCHAR(100),
     postal_code VARCHAR(20),
     country VARCHAR(100) DEFAULT 'USA',
-    created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
-    updated_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
+    created_at TIMESTAMP WITH TIME ZONE DEFAULT current_timestamp,
+    updated_at TIMESTAMP WITH TIME ZONE DEFAULT current_timestamp,
     is_deleted BOOLEAN DEFAULT FALSE
 );
 
@@ -37,36 +37,37 @@ CREATE TABLE IF NOT EXISTS ingestion.raw_meter_readings (
     reading_date TIMESTAMP WITH TIME ZONE NOT NULL,
     consumption_kwh DECIMAL(10, 2) NOT NULL,
     unit VARCHAR(50) DEFAULT 'kWh',
-    created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
-    updated_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
+    created_at TIMESTAMP WITH TIME ZONE DEFAULT current_timestamp,
+    updated_at TIMESTAMP WITH TIME ZONE DEFAULT current_timestamp,
     is_deleted BOOLEAN DEFAULT FALSE
 );
 
 -- Indexes for performance
-CREATE INDEX IF NOT EXISTS idx_raw_buildings_building_id 
-    ON ingestion.raw_buildings(building_id);
-CREATE INDEX IF NOT EXISTS idx_raw_buildings_created_at 
-    ON ingestion.raw_buildings(created_at);
-CREATE INDEX IF NOT EXISTS idx_raw_buildings_is_deleted 
-    ON ingestion.raw_buildings(is_deleted);
+CREATE INDEX IF NOT EXISTS idx_raw_buildings_building_id
+ON ingestion.raw_buildings (building_id);
+CREATE INDEX IF NOT EXISTS idx_raw_buildings_created_at
+ON ingestion.raw_buildings (created_at);
+CREATE INDEX IF NOT EXISTS idx_raw_buildings_is_deleted
+ON ingestion.raw_buildings (is_deleted);
 
-CREATE INDEX IF NOT EXISTS idx_raw_addresses_building_id 
-    ON ingestion.raw_addresses(building_id);
-CREATE INDEX IF NOT EXISTS idx_raw_addresses_address_id 
-    ON ingestion.raw_addresses(address_id);
-CREATE INDEX IF NOT EXISTS idx_raw_addresses_is_deleted 
-    ON ingestion.raw_addresses(is_deleted);
+CREATE INDEX IF NOT EXISTS idx_raw_addresses_building_id
+ON ingestion.raw_addresses (building_id);
+CREATE INDEX IF NOT EXISTS idx_raw_addresses_address_id
+ON ingestion.raw_addresses (address_id);
+CREATE INDEX IF NOT EXISTS idx_raw_addresses_is_deleted
+ON ingestion.raw_addresses (is_deleted);
 
-CREATE INDEX IF NOT EXISTS idx_raw_meter_readings_building_id 
-    ON ingestion.raw_meter_readings(building_id);
-CREATE INDEX IF NOT EXISTS idx_raw_meter_readings_reading_date 
-    ON ingestion.raw_meter_readings(reading_date);
-CREATE INDEX IF NOT EXISTS idx_raw_meter_readings_meter_id 
-    ON ingestion.raw_meter_readings(meter_id);
-CREATE INDEX IF NOT EXISTS idx_raw_meter_readings_is_deleted 
-    ON ingestion.raw_meter_readings(is_deleted);
+CREATE INDEX IF NOT EXISTS idx_raw_meter_readings_building_id
+ON ingestion.raw_meter_readings (building_id);
+CREATE INDEX IF NOT EXISTS idx_raw_meter_readings_reading_date
+ON ingestion.raw_meter_readings (reading_date);
+CREATE INDEX IF NOT EXISTS idx_raw_meter_readings_meter_id
+ON ingestion.raw_meter_readings (meter_id);
+CREATE INDEX IF NOT EXISTS idx_raw_meter_readings_is_deleted
+ON ingestion.raw_meter_readings (is_deleted);
 
 -- Summary
 -- Tables created: raw_buildings, raw_addresses, raw_meter_readings
 -- Schema: ingestion
--- Features: UUID primary keys, CONFLICT handling, is_deleted flag for soft deletes
+-- Features: UUID primary keys, CONFLICT handling,
+-- is_deleted flag for soft deletes

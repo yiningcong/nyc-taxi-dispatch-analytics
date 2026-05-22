@@ -1,0 +1,72 @@
+repos:
+  # General file checks
+  - repo: https://github.com/pre-commit/pre-commit-hooks
+    rev: v4.5.0
+    hooks:
+      - id: trailing-whitespace
+      - id: end-of-file-fixer
+      - id: check-yaml
+      - id: check-added-large-files
+        args: ['--maxkb=1000']
+      - id: check-merge-conflict
+      - id: detect-private-key
+      - id: check-json
+      - id: check-toml
+
+  # Python formatting and linting with Ruff
+  - repo: https://github.com/astral-sh/ruff-pre-commit
+    rev: v0.1.9
+    hooks:
+      - id: ruff
+        args: [--fix, --show-fixes]
+      - id: ruff-format
+
+  # SQL formatting with sqlfluff
+  - repo: https://github.com/sqlfluff/sqlfluff
+    rev: 4.2.1
+    hooks:
+      - id: sqlfluff-lint
+        name: sqlfluff-lint
+        entry: sqlfluff lint --dialect postgres
+        language: python
+        types: [sql]
+        require_serial: true
+      - id: sqlfluff-fix
+        name: sqlfluff-fix
+        entry: sqlfluff fix --dialect postgres
+        language: python
+        types: [sql]
+        require_serial: true
+
+  # YAML validation
+  - repo: https://github.com/adrienverge/yamllint
+    rev: v1.33.0
+    hooks:
+      - id: yamllint
+        args: [-c, .yamllint]
+
+  # dbt-specific linting
+  - repo: https://github.com/dbt-checkpoint/dbt-checkpoint
+    rev: v2.0.9
+    hooks:
+      - id: dbt-deps
+        args: ["--cmd-flags", "++project-dir", "dbt_transformations", "++profiles-dir", "dbt_transformations/profiles"]
+      - id: dbt-parse
+        args: ["--cmd-flags", "++project-dir", "dbt_transformations", "++profiles-dir", "dbt_transformations/profiles"]
+
+  # Docstring coverage
+  - repo: https://github.com/econchick/interrogate
+    rev: 1.7.0
+    hooks:
+      - id: interrogate
+        args: [-vv, --fail-under=80, --ignore-init-method, --ignore-init-module, --ignore-magic, --ignore-module, --ignore-nested-functions, --ignore-private, --ignore-semiprivate]
+        types: [python]
+
+ci:
+  autofix_commit_msg: 'style: auto-fixes from pre-commit hooks'
+  autofix_prs: true
+  autoupdate_branch: ''
+  autoupdate_commit_msg: 'ci: update pre-commit hooks'
+  autoupdate_schedule: weekly
+  skip: [dbt-deps, dbt-parse]
+  submodules: false
