@@ -1,10 +1,7 @@
-{{
-    config(
-        materialized='view',
-        schema='staging'
-    )
-}}
-
+{{ config(
+    materialized='view',
+    schema='staging'
+) }}
 SELECT
     id,
     building_id,
@@ -12,5 +9,7 @@ SELECT
     building_type,
     created_at,
     updated_at
-FROM {{ source('ingestion', 'raw_buildings') }}
-WHERE is_deleted = FALSE
+FROM
+    {{ source('ingestion', 'raw_buildings') }}
+WHERE
+    is_deleted = FALSE
