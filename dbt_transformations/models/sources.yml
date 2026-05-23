@@ -1,0 +1,104 @@
+version: 2
+
+sources:
+  - name: ingestion
+    description: "Raw data from Kafka ingestion layer"
+    database: "{{ var('database_name', 'energy_pipeline_db') }}"
+    schema: ingestion
+    tables:
+      - name: raw_buildings
+        description: "Raw building data from Kafka events"
+        columns:
+          - name: id
+            description: "Unique record identifier (UUID)"
+            tests:
+              - not_null
+              - unique
+          - name: building_id
+            description: "External building identifier"
+            tests:
+              - not_null
+              - unique
+          - name: name
+            description: "Building name"
+            tests:
+              - not_null
+          - name: building_type
+            description: "Building classification"
+          - name: created_at
+            description: "Record creation timestamp"
+            tests:
+              - not_null
+          - name: updated_at
+            description: "Record last update timestamp"
+          - name: is_deleted
+            description: "Soft delete flag"
+
+      - name: raw_addresses
+        description: "Raw address data from Kafka events"
+        columns:
+          - name: id
+            description: "Unique record identifier"
+            tests:
+              - not_null
+              - unique
+          - name: address_id
+            description: "External address identifier"
+            tests:
+              - not_null
+              - unique
+          - name: building_id
+            description: "Reference to building"
+            tests:
+              - not_null
+              - relationships:
+                  arguments:
+                    to: source('ingestion', 'raw_buildings')
+                    field: building_id
+          - name: street
+            description: "Street address"
+          - name: city
+            description: "City name"
+          - name: postal_code
+            description: "Postal code"
+          - name: created_at
+            description: "Record creation timestamp"
+            tests:
+              - not_null
+
+      - name: raw_meter_readings
+        description: "Raw meter reading data from Kafka events"
+        columns:
+          - name: id
+            description: "Unique record identifier"
+            tests:
+              - not_null
+              - unique
+          - name: meter_id
+            description: "External meter identifier"
+            tests:
+              - not_null
+              - unique
+          - name: building_id
+            description: "Reference to building"
+            tests:
+              - not_null
+              - relationships:
+                  arguments:
+                    to: source('ingestion', 'raw_buildings')
+                    field: building_id
+          - name: reading_date
+            description: "Timestamp of meter reading"
+            tests:
+              - not_null
+          - name: consumption_kwh
+            description: "Energy consumption in kWh"
+            tests:
+              - not_null
+              - positive_values
+          - name: unit
+            description: "Unit of measurement (kWh)"
+          - name: created_at
+            description: "Record creation timestamp"
+            tests:
+              - not_null
