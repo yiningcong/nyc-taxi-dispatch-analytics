@@ -1,8 +1,6 @@
-import os
 from pathlib import Path
-from pydantic import BaseModel, Field, computed_field
+from pydantic import BaseModel, computed_field
 from pydantic_settings import BaseSettings, SettingsConfigDict
-from typing import Optional
 from src.config.enums import DBDialectEnum, EnvironmentEnum, LogLevelEnum
 
 # Get project root
@@ -25,14 +23,15 @@ class DatabaseConfig(BaseModel):
     def connection_url(self) -> str:
         """Computed connection string for SQLAlchemy"""
         return (
-            f"{self.dialect}://{self.username}:{self.password}@"
+            f"{self.dialect.value}://{self.username}:{self.password}@"
             f"{self.host}:{self.port}/{self.database}"
         )
-    
+
+
 class KafkaConfig(BaseModel):
     """Kafka connection configuration with validation."""
 
-    bootstrap_servers: str = "localhost:9092"
+    bootstrap_servers: str = "127.0.0.1:9092"
     consumer_group: str = "energy-pipeline-consumer"
     topics: str = "building.events,address.events,meter.events"
 
@@ -41,10 +40,10 @@ class KafkaConfig(BaseModel):
     def topic_list(self) -> list[str]:
         """Parse comma-separated topics into list"""
         return [t.strip() for t in self.topics.split(",")]
-    
-    
+
+
 class Settings(BaseSettings):
-    """Environment variables with priority over .env file (follows BMCL repo pattern)"""
+    """Environment variables with priority over .env file"""
 
     model_config = SettingsConfigDict(
         env_file=str(PROJECT_ROOT / ".env"),
@@ -68,14 +67,14 @@ class Settings(BaseSettings):
     db_schema: str = "ingestion"
 
     # Kafka
-    kafka_bootstrap_servers: str = "localhost:9092"
+    kafka_bootstrap_servers: str = "127.0.0.1:9092"
     kafka_consumer_group: str = "energy-pipeline-consumer"
     kafka_topics: str = "building.events,address.events,meter.events"
 
     @computed_field
     @property
     def database(self) -> DatabaseConfig:
-        """Computed database config object (follows BMCL repo pattern)"""
+        """Computed database config object"""
         return DatabaseConfig(
             host=self.db_host,
             port=self.db_port,
@@ -88,7 +87,7 @@ class Settings(BaseSettings):
     @computed_field
     @property
     def kafka(self) -> KafkaConfig:
-        """Computed Kafka config object (follows BMCL repo pattern)"""
+        """Computed Kafka config object"""
         return KafkaConfig(
             bootstrap_servers=self.kafka_bootstrap_servers,
             consumer_group=self.kafka_consumer_group,
@@ -98,8 +97,8 @@ class Settings(BaseSettings):
 
 # Singleton instance for use throughout application
 settings = Settings()
-    
-    
+
+
 # Why this pattern is powerful?
 # Environment variables need to be FLAT (one variable per value)
 # Python code wants NESTED objects (logical grouping)

@@ -2,7 +2,6 @@
 
 from sqlalchemy import Column, String, DateTime, UUID, Numeric, Boolean, func
 from sqlalchemy.ext.declarative import declarative_base
-from datetime import datetime
 import uuid
 
 Base = declarative_base()
@@ -19,7 +18,9 @@ class RawBuilding(Base):
     name = Column(String(255), nullable=False)
     building_type = Column(String(100), nullable=True)
     created_at = Column(DateTime(timezone=True), server_default=func.now())
-    updated_at = Column(DateTime(timezone=True), server_default=func.now(), onupdate=func.now())
+    updated_at = Column(
+        DateTime(timezone=True), server_default=func.now(), onupdate=func.now()
+    )
     is_deleted = Column(Boolean, default=False, nullable=False)
 
     def __repr__(self) -> str:
@@ -40,7 +41,9 @@ class RawAddress(Base):
     postal_code = Column(String(20), nullable=True)
     country = Column(String(100), default="USA")
     created_at = Column(DateTime(timezone=True), server_default=func.now())
-    updated_at = Column(DateTime(timezone=True), server_default=func.now(), onupdate=func.now())
+    updated_at = Column(
+        DateTime(timezone=True), server_default=func.now(), onupdate=func.now()
+    )
     is_deleted = Column(Boolean, default=False, nullable=False)
 
     def __repr__(self) -> str:
@@ -60,9 +63,10 @@ class RawMeterReading(Base):
     consumption_kwh = Column(Numeric(10, 2), nullable=False)
     unit = Column(String(50), default="kWh")
     created_at = Column(DateTime(timezone=True), server_default=func.now())
-    updated_at = Column(DateTime(timezone=True), server_default=func.now(), onupdate=func.now())
+    updated_at = Column(
+        DateTime(timezone=True), server_default=func.now(), onupdate=func.now()
+    )
     is_deleted = Column(Boolean, default=False, nullable=False)
 
     def __repr__(self) -> str:
         return f"<RawMeterReading(id={self.id}, meter_id={self.meter_id}, consumption_kwh={self.consumption_kwh})>"
-    

@@ -1,6 +1,4 @@
 import pytest
-import json
-from src.kafka_consumer.consumer import KafkaConsumerService
 from src.kafka_consumer.handlers.building_handler import handle_building_created
 from src.db_interface.interface import DBInterface
 from src.models.sqlalchemy_models import RawBuilding

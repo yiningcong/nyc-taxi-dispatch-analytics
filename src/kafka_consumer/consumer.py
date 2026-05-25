@@ -41,7 +41,7 @@ class KafkaConsumerService:
         self.consumer.close()
         self.db_interface.close()
         logger.info(
-            f"Consumer stopped",
+            "Consumer stopped",
             extra={
                 "extra_fields": {
                     "total_messages": self.message_count,
@@ -70,7 +70,7 @@ class KafkaConsumerService:
         self.consumer.subscribe(topics)
 
         logger.info(
-            f"Kafka consumer started",
+            "Kafka consumer started",
             extra={
                 "extra_fields": {
                     "bootstrap_servers": settings.kafka.bootstrap_servers,
@@ -108,7 +108,7 @@ class KafkaConsumerService:
                     # Log every 100 messages
                     if self.message_count % 100 == 0:
                         logger.info(
-                            f"Progress update",
+                            "Progress update",
                             extra={
                                 "extra_fields": {
                                     "total_processed": self.message_count,

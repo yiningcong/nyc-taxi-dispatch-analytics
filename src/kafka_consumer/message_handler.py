@@ -8,7 +8,6 @@ from src.models.schemas import (
     validate_kafka_message,
 )
 from src.utils.logging import logger
-from typing import Callable, Dict, Any
 from src.db_interface import DBInterface
 
 
@@ -30,7 +29,7 @@ def handle_building_created(
             raise Exception(f"Failed to verify building insertion: {record_id}")
 
         logger.info(
-            f"Building processed successfully",
+            "Building processed successfully",
             extra={
                 "extra_fields": {
                     "event_type": "building.created",
@@ -65,7 +64,7 @@ def handle_address_created(
             raise Exception(f"Failed to verify address insertion: {record_id}")
 
         logger.info(
-            f"Address processed successfully",
+            "Address processed successfully",
             extra={
                 "extra_fields": {
                     "event_type": "address.created",
@@ -100,7 +99,7 @@ def handle_meter_reading(
             raise Exception(f"Failed to verify meter reading insertion: {record_id}")
 
         logger.info(
-            f"Meter reading processed successfully",
+            "Meter reading processed successfully",
             extra={
                 "extra_fields": {
                     "event_type": "meter.reading",
@@ -145,7 +144,7 @@ def route_and_handle(event_type: str, payload: dict, db_interface) -> bool:
         # Validate message against schema
         message = validate_kafka_message(payload, event_type)
         logger.info(
-            f"Message validated",
+            "Message validated",
             extra={
                 "extra_fields": {
                     "event_type": event_type,
