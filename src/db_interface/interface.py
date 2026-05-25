@@ -3,8 +3,8 @@ Handles all database operations: insert, upsert, and verification.
 Follows command pattern from BMCL repo.
 """
 
-from sqlalchemy import create_engine, text, MetaData, inspect
-from sqlalchemy.orm import sessionmaker, Session
+from sqlalchemy import create_engine, text, MetaData
+from sqlalchemy.orm import sessionmaker
 from sqlalchemy.exc import SQLAlchemyError, IntegrityError
 from src.config.settings import settings
 from src.utils.logging import logger
@@ -70,18 +70,20 @@ class DBInterface:
         # This session will be used to execute the insert/upsert operation.
         session = self.SessionLocal()
         try:
-            query = text("""
+            query = text(
+                """
                 INSERT INTO ingestion.raw_buildings
                     (building_id, name, building_type, created_at, updated_at)
-                VALUES 
-                    (:building_id, :name, :building_type, NOW(),NOW())
+                VALUES
+                    (:building_id, :name, :building_type, NOW(), NOW())
                 ON CONFLICT (building_id)
                 DO UPDATE SET
                     name=EXCLUDED.name,
                     building_type=EXCLUDED.building_type,
                     updated_at=NOW()
                 RETURNING id
-            """)
+            """
+            )
             building_type_value = getattr(building_type, "value", building_type)
             result = session.execute(
                 query,
@@ -95,7 +97,7 @@ class DBInterface:
             record_id = result.scalar()
 
             logger.info(
-                f"Building inserted/updated",
+                "Building inserted/updated",
                 extra={
                     "extra_fields": {
                         "building_id": building_id,
@@ -145,7 +147,8 @@ class DBInterface:
         """
         session = self.SessionLocal()
         try:
-            query = text("""
+            query = text(
+                """
                 INSERT INTO ingestion.raw_addresses
                     (address_id, building_id, street, city, postal_code, country, created_at, updated_at)
                 VALUES
@@ -157,8 +160,9 @@ class DBInterface:
                     postal_code=EXCLUDED.postal_code,
                     country=EXCLUDED.country,
                     updated_at=NOW()
-                RETURNING id        
-            """)
+                RETURNING id
+            """
+            )
             result = session.execute(
                 query,
                 {
@@ -174,7 +178,7 @@ class DBInterface:
             record_id = result.scalar()
 
             logger.info(
-                f"Address inserted/updated",
+                "Address inserted/updated",
                 extra={
                     "extra_fields": {
                         "address_id": address_id,
@@ -224,7 +228,8 @@ class DBInterface:
         session = self.SessionLocal()
 
         try:
-            query = text("""
+            query = text(
+                """
                 INSERT INTO ingestion.raw_meter_readings
                     (meter_id, building_id, reading_date, consumption_kwh, unit, created_at, updated_at)
                 VALUES
@@ -235,8 +240,9 @@ class DBInterface:
                     reading_date = EXCLUDED.reading_date,
                     unit = EXCLUDED.unit,
                     updated_at = NOW()
-                RETURNING id      
-            """)
+                RETURNING id
+            """
+            )
             result = session.execute(
                 query,
                 {
@@ -251,7 +257,7 @@ class DBInterface:
             record_id = result.scalar()
 
             logger.info(
-                f"Meter reading inserted/updated",
+                "Meter reading inserted/updated",
                 extra={
                     "extra_fields": {
                         "meter_id": meter_id,
@@ -291,85 +297,19 @@ class DBInterface:
         """
         session = self.SessionLocal()
         try:
-            query = text(f"""
+            query = text(
+                f"""
                 SELECT EXISTS(
-                    SELECT 1 FROM {table_schema}.{table_name} 
+                    SELECT 1 FROM {table_schema}.{table_name}
                     WHERE id = :id AND is_deleted = FALSE
-                )                 
-            """)
+                )
+            """
+            )
             result = session.execute(query, {"id": record_id}).scalar()
             return result
         except Exception as e:
             logger.error(f"Error verifying record: {e}")
             return False
-        finally:
-            session.close()
-
-    def get_record_by_external_id(
-        self,
-        table_schema: str,
-        table_name: str,
-        external_id_column: str,
-        external_id_value: str,
-    ) -> Optional[Dict[str, Any]]:
-        """Fetch a record by external ID.
-
-        Args:
-            table_schema (str): Schema name
-            table_name (str): Table name
-            external_id_column (str): External ID column name (e.g., 'building_id')
-            external_id_value (str): External ID value
-
-        Returns:
-            Dictionary of record data, or None if not found
-        """
-        session = self.SessionLocal()
-        try:
-            query = text(f"""
-                SELECT * FROM {table_schema}.{table_name}
-                where {external_id_column} = :external_id AND is_deleted = FALSE
-                LIMIT 1  
-            """)
-            result = (
-                session.execute(query, {"external_id": external_id_value})
-                .mappings()
-                .first()
-            )
-            return dict(result) if result else None
-        except Exception as e:
-            logger.error(f"Error fetching record: {e}")
-            return None
-        finally:
-            session.close()
-
-    def count_records(self, table_schema: str, table_name: str) -> int:
-        """Count total records in a table.
-
-        Args:
-            table_schema (str): Schema name
-            table_name (str): Table name
-
-        Returns:
-            Count of records where is_deleted=False
-        """
-        session = self.SessionLocal()
-        try:
-            query = text(f"""
-                SELECT COUNT(*) FROM {table_schema}.{table_name}
-                WHERE is_deleted = FALSE  
-            """)
-            result = session.execute(query).scalar()
-            return result or 0
-        except Exception as e:
-            session.rollback()
-            logger.error(f"Integrity error inserting meter reading: {e}")
-            raise
-
-        except SQLAlchemyError as e:
-            session.rollback()
-            logger.error(f"Database error inserting meter reading: {e}")
-            raise
-
         finally:
             session.close()
 
@@ -388,12 +328,14 @@ class DBInterface:
         """
         session = self.SessionLocal()
         try:
-            query = text(f"""
+            query = text(
+                f"""
                 SELECT EXISTS(
-                    SELECT 1 FROM {table_schema}.{table_name} 
+                    SELECT 1 FROM {table_schema}.{table_name}
                     WHERE id = :id AND is_deleted = FALSE
-                )                 
-            """)
+                )
+            """
+            )
             result = session.execute(query, {"id": record_id}).scalar()
             return result
         except Exception as e:
@@ -422,11 +364,13 @@ class DBInterface:
         """
         session = self.SessionLocal()
         try:
-            query = text(f"""
+            query = text(
+                f"""
                 SELECT * FROM {table_schema}.{table_name}
                 where {external_id_column} = :external_id AND is_deleted = FALSE
-                LIMIT 1  
-            """)
+                LIMIT 1
+            """
+            )
             result = (
                 session.execute(query, {"external_id": external_id_value})
                 .mappings()
@@ -451,10 +395,12 @@ class DBInterface:
         """
         session = self.SessionLocal()
         try:
-            query = text(f"""
+            query = text(
+                f"""
                 SELECT COUNT(*) FROM {table_schema}.{table_name}
-                WHERE is_deleted = FALSE  
-            """)
+                WHERE is_deleted = FALSE
+            """
+            )
             result = session.execute(query).scalar()
             return result or 0
         except Exception as e:

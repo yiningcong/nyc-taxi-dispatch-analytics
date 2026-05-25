@@ -12,15 +12,14 @@ PROJECT_ROOT = Path(__file__).resolve().parents[1]
 # Because python only knows to look in:
 # 1. The foler where this file is current in
 # 2. Python's system folders
-# Path(__file__): current folder, 
-# resolve(): make the path absolute, 
+# Path(__file__): current folder,
+# resolve(): make the path absolute,
 # .parents[1]: go up 2 levels, or current.grandparent, "/energy-data-pipeline/"
 # .parents[0]: go up 1 levels, or current.parent, "/energy-data-pipeline/tests"
 if str(PROJECT_ROOT) not in sys.path:
     sys.path.insert(0, str(PROJECT_ROOT))
 # If not, add it to the BEGINNING of the search path
 # Now python knows to look at the "/energy-data-pipeline/" when doing importing
-from src.db_interface.interface import DBInterface
 
 # Test database URL
 TEST_DATABASE_URL = os.getenv(
@@ -58,6 +57,8 @@ def test_db_interface(test_engine):
             conn.commit()
 
     # Create interface
+    from src.db_interface.interface import DBInterface
+
     db = DBInterface(TEST_DATABASE_URL)
 
     yield db

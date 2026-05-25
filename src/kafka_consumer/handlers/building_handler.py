@@ -4,6 +4,7 @@ import logging
 
 logger = logging.getLogger(__name__)
 
+
 def handle_building_created(payload: dict, db_interface: DBInterface):
     """Handler for building create events."""
     try:
@@ -12,7 +13,9 @@ def handle_building_created(payload: dict, db_interface: DBInterface):
             "name": payload["name"],
             "building_type": payload.get("building_type"),
         }
-        db_interface.upsert_raw_data(RawBuilding, building_data, unique_key="building_id")
+        db_interface.upsert_raw_data(
+            RawBuilding, building_data, unique_key="building_id"
+        )
         logger.info(f"Building {payload['building_id']} ingested")
     except Exception as e:
         logger.error(f"Failed to ingest building: {e}")

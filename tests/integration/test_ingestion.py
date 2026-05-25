@@ -18,7 +18,9 @@ from src.models.schemas import (
 class TestBuildingIngestion:
     """Test suite for building event ingestion."""
 
-    def test_building_created_successful_insert(self, test_db_interface, sample_building_payload):
+    def test_building_created_successful_insert(
+        self, test_db_interface, sample_building_payload
+    ):
         """Test: Building message → inserted to raw_buildings table."""
         # Arrange
         message = BuildingEventSchema(**sample_building_payload)
@@ -32,10 +34,12 @@ class TestBuildingIngestion:
         # Verify in database
         session = test_db_interface.SessionLocal()
         result = session.execute(
-            text("""
+            text(
+                """
                 SELECT building_id, name, building_type FROM ingestion.raw_buildings
                 WHERE building_id = :building_id
-            """),
+            """
+            ),
             {"building_id": "BLDG-TEST-001"},
         ).fetchone()
         session.close()
@@ -45,7 +49,9 @@ class TestBuildingIngestion:
         assert result[1] == "Test Building"
         assert result[2] == "office"
 
-    def test_building_upsert_on_duplicate(self, test_db_interface, sample_building_payload):
+    def test_building_upsert_on_duplicate(
+        self, test_db_interface, sample_building_payload
+    ):
         """Test: Duplicate building_id updates existing record (idempotency)."""
         # Insert first time
         msg1 = BuildingEventSchema(**sample_building_payload)
@@ -59,10 +65,12 @@ class TestBuildingIngestion:
         # Verify only one record exists with new name
         session = test_db_interface.SessionLocal()
         result = session.execute(
-            text("""
+            text(
+                """
                 SELECT COUNT(*), MAX(name) FROM ingestion.raw_buildings
                 WHERE building_id = :building_id
-            """),
+            """
+            ),
             {"building_id": "BLDG-TEST-001"},
         ).fetchone()
         session.close()
@@ -74,7 +82,9 @@ class TestBuildingIngestion:
 class TestAddressIngestion:
     """Test suite for address event ingestion."""
 
-    def test_address_created_successful_insert(self, test_db_interface, sample_address_payload):
+    def test_address_created_successful_insert(
+        self, test_db_interface, sample_address_payload
+    ):
         """Test: Address message → inserted to raw_addresses table."""
         # Arrange
         message = AddressEventSchema(**sample_address_payload)
@@ -88,11 +98,13 @@ class TestAddressIngestion:
         # Verify in database
         session = test_db_interface.SessionLocal()
         result = session.execute(
-            text("""
+            text(
+                """
                 SELECT address_id, building_id, street, city, postal_code
                 FROM ingestion.raw_addresses
                 WHERE address_id = :address_id
-            """),
+            """
+            ),
             {"address_id": "ADDR-TEST-001"},
         ).fetchone()
         session.close()
@@ -108,7 +120,9 @@ class TestAddressIngestion:
 class TestMeterReadingIngestion:
     """Test suite for meter reading event ingestion."""
 
-    def test_meter_reading_successful_insert(self, test_db_interface, sample_meter_payload):
+    def test_meter_reading_successful_insert(
+        self, test_db_interface, sample_meter_payload
+    ):
         """Test: Meter reading message → inserted to raw_meter_readings table."""
         # Arrange
         message = MeterReadingEventSchema(**sample_meter_payload)
@@ -122,11 +136,13 @@ class TestMeterReadingIngestion:
         # Verify in database
         session = test_db_interface.SessionLocal()
         result = session.execute(
-            text("""
+            text(
+                """
                 SELECT meter_id, building_id, consumption_kwh
                 FROM ingestion.raw_meter_readings
                 WHERE meter_id = :meter_id
-            """),
+            """
+            ),
             {"meter_id": "MTR-TEST-001"},
         ).fetchone()
         session.close()
@@ -140,7 +156,9 @@ class TestMeterReadingIngestion:
 class TestMessageRouting:
     """Test suite for message routing logic."""
 
-    def test_route_and_handle_building_event(self, test_db_interface, sample_building_payload):
+    def test_route_and_handle_building_event(
+        self, test_db_interface, sample_building_payload
+    ):
         """Test: route_and_handle correctly routes building event."""
         success = route_and_handle(
             "building.created", sample_building_payload, test_db_interface
@@ -160,15 +178,21 @@ class TestMessageRouting:
     ):
         """Test: route_and_handle processes all event types."""
         # Process building
-        success_building = route_and_handle("building.created", sample_building_payload, test_db_interface)
+        success_building = route_and_handle(
+            "building.created", sample_building_payload, test_db_interface
+        )
         assert success_building is True
 
         # Process address
-        success_address = route_and_handle("address.created", sample_address_payload, test_db_interface)
+        success_address = route_and_handle(
+            "address.created", sample_address_payload, test_db_interface
+        )
         assert success_address is True
 
         # Process meter reading
-        success_meter = route_and_handle("meter.reading", sample_meter_payload, test_db_interface)
+        success_meter = route_and_handle(
+            "meter.reading", sample_meter_payload, test_db_interface
+        )
         assert success_meter is True
 
         # Verify all records exist
