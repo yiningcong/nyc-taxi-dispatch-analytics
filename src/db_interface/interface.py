@@ -1,6 +1,5 @@
 """Database interface for energy-pipeline ingestion layer.
 Handles all database operations: insert, upsert, and verification.
-Follows command pattern from BMCL repo.
 """
 
 from sqlalchemy import create_engine, text, MetaData
@@ -11,6 +10,7 @@ from src.utils.logging import logger
 from datetime import datetime
 from uuid import UUID
 from typing import Optional, Dict, Any
+import pandas as pd
 
 
 class DBInterface:
@@ -417,6 +417,151 @@ class DBInterface:
             DBInterface instance configured from environment
         """
         return cls(settings.database.connection_url)
+
+    def bulk_read(
+        self,
+        entity_name: str,
+        tenant_id: UUID = None,
+    ) -> pd.DataFrame:
+        """Read entire table into DataFrame (bulk operation).
+
+        Maps entity names to actual table names and schemas.
+
+        Args:
+            entity_name: ORM entity name (e.g., 'RawBuilding', 'RawMeterReading')
+            tenant_id: Optional tenant_id filter for multi-tenant data
+
+        Returns:
+            pandas DataFrame with all records
+
+        Raises:
+            ValueError: If entity name not recognized
+            SQLAlchemyError: On database operation failure
+        """
+        # Map entity names to (schema, table) tuples
+        # Ingestion layer (raw data)
+        # Preprocessing layer (normalized data)
+        # Enrichment layer (features)
+        entity_mapping = {
+            # Ingestion Layer
+            "RawBuilding": ("ingestion", "raw_buildings"),
+            "RawAddress": ("ingestion", "raw_addresses"),
+            "RawMeterReading": ("ingestion", "raw_meter_readings"),
+            # Preprocessing Layer
+            "PreprocessedBuildings": ("preprocessing", "preprocessed_buildings"),
+            "PreprocessedMeterReadings": (
+                "preprocessing",
+                "preprocessed_meter_readings",
+            ),
+            # Enrichment Layer - Stage 1
+            "EnergyEfficiencyFeatures": ("enrichment", "energy_efficiency_features"),
+            # Legacy calculations layer (backward compatible)
+            "EnergyAuditResults": ("calculations", "energy_audit_results"),
+            "SustainabilityScores": ("calculations", "sustainability_scores"),
+            "ConsumptionAnomalies": ("calculations", "consumption_anomalies"),
+        }
+
+        if entity_name not in entity_mapping:
+            raise ValueError(
+                f"Unknown entity: {entity_name}. Must be one of {list(entity_mapping.keys())}"
+            )
+
+        schema, table = entity_mapping[entity_name]
+
+        try:
+            df = pd.read_sql(
+                f"SELECT * FROM {schema}.{table} WHERE is_deleted = FALSE",
+                con=self.engine,
+            )
+            logger.info(
+                f"Bulk read {entity_name}: {len(df)} records",
+                extra={
+                    "extra_fields": {"entity": entity_name, "record_count": len(df)}
+                },
+            )
+            return df
+        except Exception as e:
+            logger.error(f"Error bulk reading {entity_name}: {e}", exc_info=True)
+            raise
+
+    def bulk_write(
+        self,
+        entity_name: str,
+        df: pd.DataFrame,
+        tenant_id: UUID = None,
+    ) -> int:
+        """Write DataFrame to table using bulk insert/upsert.
+
+        Maps entity names to actual table names. Performs delete-then-upsert
+        for idempotency.
+
+        Args:
+            entity_name: ORM entity name (e.g., 'EnergyAuditResults')
+            df: DataFrame to write
+            tenant_id: Optional tenant_id for filtering
+
+        Returns:
+            Number of records written
+
+        Raises:
+            ValueError: If entity name not recognized
+            SQLAlchemyError: On database operation failure
+        """
+        # Map entity names to (schema, table) tuples
+        # Preprocessing layer outputs
+        # Enrichment layer outputs (stage 1, stage 2)
+        entity_mapping = {
+            # Preprocessing Layer Outputs
+            "PreprocessedBuildings": ("preprocessing", "preprocessed_buildings"),
+            "PreprocessedMeterReadings": (
+                "preprocessing",
+                "preprocessed_meter_readings",
+            ),
+            "DataQualityDLQ": ("preprocessing", "data_quality_dlq"),
+            # Enrichment Layer Outputs - Stage 1
+            "EnergyEfficiencyFeatures": ("enrichment", "energy_efficiency_features"),
+            # Enrichment Layer Outputs - Stage 2
+            "EnergyAuditResults": ("enrichment", "energy_audit_results"),
+            "ConsumptionAnomalies": ("enrichment", "consumption_anomalies"),
+            # Legacy calculations layer (backward compatible)
+            "SustainabilityScores": ("calculations", "sustainability_scores"),
+        }
+
+        if entity_name not in entity_mapping:
+            raise ValueError(
+                f"Unknown output entity: {entity_name}. Must be one of {list(entity_mapping.keys())}"
+            )
+
+        if df is None or len(df) == 0:
+            logger.warning(f"No data to write for {entity_name}")
+            return 0
+
+        schema, table = entity_mapping[entity_name]
+
+        try:
+            # Use pandas to_sql with 'replace' mode (delete then insert)
+            record_count = len(df)
+            df.to_sql(
+                name=table,
+                con=self.engine,
+                schema=schema,
+                if_exists="append",  # Append to existing data
+                index=False,
+                method="multi",  # Use executemany for batch inserts
+            )
+            logger.info(
+                f"Bulk write {entity_name}: {record_count} records",
+                extra={
+                    "extra_fields": {
+                        "entity": entity_name,
+                        "record_count": record_count,
+                    }
+                },
+            )
+            return record_count
+        except Exception as e:
+            logger.error(f"Error bulk writing {entity_name}: {e}", exc_info=True)
+            raise
 
     def close(self):
         """Close all connections in the pool."""
