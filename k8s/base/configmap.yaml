@@ -1,0 +1,15 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: energy-pipeline-config
+  namespace: energy-pipeline
+data:
+  ENV: local
+  LOG_LEVEL: INFO
+  DB_HOST: postgres
+  DB_PORT: "5432"
+  DB_NAME: energy_pipeline_db
+  DB_SCHEMA: ingestion
+  KAFKA_BOOTSTRAP_SERVERS: kafka:9092
+  KAFKA_CONSUMER_GROUP: energy-pipeline-consumer
+  KAFKA_TOPICS: building.events,address.events,meter.events

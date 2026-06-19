@@ -11,21 +11,18 @@ messages_processed = Counter(
     "messages_processed_total",
     "Total number of messages processed",
     ["event_type", "status"],
-    help="Counter for successfully processed Kafka messages",
 )
 
 messages_failed = Counter(
     "messages_failed_total",
     "Total number of messages that failed processing",
     ["event_type", "error_type"],
-    help="Counter for failed message processing",
 )
 
 message_processing_duration = Histogram(
     "message_processing_duration_seconds",
     "Time spent processing a message",
     ["event_type"],
-    help="Histogram of message processing duration",
 )
 
 # Database metrics
@@ -33,34 +30,29 @@ database_operations = Counter(
     "database_operations_total",
     "Total database operations",
     ["operation", "table", "status"],
-    help="Counter for database operations",
 )
 
 database_operation_duration = Histogram(
     "database_operation_duration_seconds",
     "Time spent on database operation",
     ["operation", "table"],
-    help="Histogram of database operation duration",
 )
 
 # Consumer metrics
 consumer_lag = Gauge(
     "consumer_lag_seconds",
     "Consumer lag in seconds",
-    help="Gauge for Kafka consumer lag",
 )
 
 active_connections = Gauge(
     "active_database_connections",
     "Number of active database connections",
-    help="Gauge for active database connections",
 )
 
 ingestion_errors = Counter(
     "ingestion_errors_total",
     "Total ingestion errors by type",
     ["error_type"],
-    help="Counter for ingestion layer errors",
 )
 
 

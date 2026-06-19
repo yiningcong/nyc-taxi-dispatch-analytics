@@ -1,0 +1,20 @@
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: kafka-topic-bootstrap
+  namespace: energy-pipeline
+spec:
+  backoffLimit: 3
+  template:
+    spec:
+      restartPolicy: OnFailure
+      containers:
+        - name: kafka-topic-bootstrap
+          image: confluentinc/cp-kafka:7.5.0
+          command: ["/bin/sh", "-c"]
+          args:
+            - >-
+              kafka-topics --bootstrap-server kafka:9092 --create --if-not-exists --topic building.events --replication-factor 1 --partitions 1 &&
+              kafka-topics --bootstrap-server kafka:9092 --create --if-not-exists --topic address.events --replication-factor 1 --partitions 1 &&
+              kafka-topics --bootstrap-server kafka:9092 --create --if-not-exists --topic meter.events --replication-factor 1 --partitions 1 &&
+              echo "Kafka topics created"

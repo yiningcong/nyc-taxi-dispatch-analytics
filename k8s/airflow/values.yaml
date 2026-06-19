@@ -1,0 +1,31 @@
+executor: CeleryExecutor
+
+webserver:
+  service:
+    type: ClusterIP
+
+scheduler:
+  replicas: 1
+
+triggerer:
+  replicas: 1
+
+workers:
+  replicas: 1
+
+redis:
+  enabled: true
+
+postgresql:
+  enabled: true
+
+dags:
+  persistence:
+    enabled: true
+    size: 5Gi
+
+airflow:
+  config:
+    AIRFLOW__CORE__LOAD_EXAMPLES: "False"
+    AIRFLOW__CORE__DAGS_ARE_PAUSED_AT_CREATION: "False"
+    AIRFLOW__CORE__MAX_ACTIVE_RUNS_PER_DAG: "5"

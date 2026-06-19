@@ -1,0 +1,71 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: kafka-consumer
+  namespace: energy-pipeline
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: kafka-consumer
+  template:
+    metadata:
+      labels:
+        app: kafka-consumer
+    spec:
+      containers:
+        - name: kafka-consumer
+          image: energy-data-pipeline-consumer:latest
+          imagePullPolicy: IfNotPresent
+          command: ['python', '-m', 'src.kafka_consumer.consumer']
+          envFrom:
+            - configMapRef:
+                name: energy-pipeline-config
+            - secretRef:
+                name: energy-pipeline-secrets
+          env:
+            - name: DB_HOST
+              valueFrom:
+                configMapKeyRef:
+                  name: energy-pipeline-config
+                  key: DB_HOST
+            - name: DB_PORT
+              valueFrom:
+                configMapKeyRef:
+                  name: energy-pipeline-config
+                  key: DB_PORT
+            - name: DB_NAME
+              valueFrom:
+                configMapKeyRef:
+                  name: energy-pipeline-config
+                  key: DB_NAME
+            - name: DB_SCHEMA
+              valueFrom:
+                configMapKeyRef:
+                  name: energy-pipeline-config
+                  key: DB_SCHEMA
+            - name: DB_USERNAME
+              valueFrom:
+                secretKeyRef:
+                  name: energy-pipeline-secrets
+                  key: DB_USERNAME
+            - name: DB_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: energy-pipeline-secrets
+                  key: DB_PASSWORD
+            - name: KAFKA_BOOTSTRAP_SERVERS
+              valueFrom:
+                configMapKeyRef:
+                  name: energy-pipeline-config
+                  key: KAFKA_BOOTSTRAP_SERVERS
+            - name: KAFKA_CONSUMER_GROUP
+              valueFrom:
+                configMapKeyRef:
+                  name: energy-pipeline-config
+                  key: KAFKA_CONSUMER_GROUP
+            - name: KAFKA_TOPICS
+              valueFrom:
+                configMapKeyRef:
+                  name: energy-pipeline-config
+                  key: KAFKA_TOPICS
