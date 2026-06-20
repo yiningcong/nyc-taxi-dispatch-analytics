@@ -1,0 +1,97 @@
+version: 2
+
+sources:
+  - name: staging
+    description: "Staging layer for cleaned and transformed data"
+    database: "{{ var('database_name', 'energy_pipeline_db') }}"
+    schema: staging
+    tables:
+      - name: buildings
+        description: "Cleaned building data ready for analysis"
+        columns:
+          - name: id
+            description: "Unique record identifier (UUID)"
+            tests:
+              - not_null
+              - unique
+          - name: building_id
+            description: "External building identifier"
+            tests:
+              - not_null
+              - unique
+          - name: name
+            description: "Building name"
+            tests:
+              - not_null
+          - name: building_type
+            description: "Building classification"
+          - name: created_at
+            description: "Record creation timestamp"
+            tests:
+              - not_null
+          - name: updated_at
+            description: "Record last update timestamp"
+          - name: is_deleted
+            description: "Soft delete flag"
+
+      - name: addresses
+        description: "Cleaned address data ready for analysis"
+        columns:
+          - name: id
+            description: "Unique record identifier"
+            tests:
+              - not_null
+              - unique
+          - name: address_id
+            description: "External address identifier"
+            tests:
+              - not_null
+              - unique
+          - name: building_id
+            description: "Reference to building"
+            tests:
+              - not_null
+              - relationships:
+                  arguments:
+                    to: source('staging', 'buildings')
+                    field: building_id
+          - name: street
+            description: "Street address"
+          - name: city
+            description: "City of the address"
+
+      - name: meter_readings
+        description: "Cleaned meter reading data ready for analysis"
+        columns:
+          - name: id
+            description: "Unique record identifier"
+            tests:
+              - not_null
+              - unique
+          - name: meter_reading_id
+            description: "External meter reading identifier"
+            tests:
+              - not_null
+              - unique
+          - name: building_id
+            description: "Reference to building"
+            tests:
+              - not_null
+              - relationships:
+                  arguments:
+                    to: source('staging', 'buildings')
+                    field: building_id
+          - name: reading_date
+            description: "Timestamp of meter reading"
+            tests:
+              - not_null
+          - name: reading_value
+            description: "Value of the meter reading"
+          - name: created_at
+            description: "Record creation timestamp"
+            tests:
+              - not_null
+          - name: updated_at
+            description: "Record last update timestamp"
+            tests:
+              - not_null

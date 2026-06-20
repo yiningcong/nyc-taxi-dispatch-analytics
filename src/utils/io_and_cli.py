@@ -13,7 +13,6 @@ from uuid import UUID
 import pandas as pd
 from functools import wraps
 
-from src.db_interface.interface import DBInterface
 from src.utils.logging import logger
 
 
@@ -71,6 +70,8 @@ def run_with_io(
     def decorator(func: Callable) -> Callable:
         @wraps(func)
         def wrapper(*args, **kwargs) -> Optional[pd.DataFrame]:
+            # Import here to avoid circular imports
+
             # Determine invocation mode
             has_dataframe_inputs = any(
                 key in kwargs for key in config.input_table_mapping.keys()
@@ -203,6 +204,9 @@ def run_script_from_cli(func: Callable):
     args = parse_args()
 
     try:
+        # Import here to avoid circular imports
+        from src.db_interface.interface import DBInterface
+
         # Parse tenant ID
         tenant_id = UUID(args.tenant_id)
 
