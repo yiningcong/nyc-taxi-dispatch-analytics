@@ -1,15 +1,16 @@
-"""FastAPI data query endpoints for energy-pipeline."""
+"""FastAPI data query endpoints for vehicle dispatch analytics."""
 
-from fastapi import FastAPI, Query, HTTPException, Depends
-from sqlalchemy import text
 from typing import Optional
+
+from fastapi import Depends, FastAPI, HTTPException, Query
+from sqlalchemy import text
+
 from src.db_interface.interface import DBInterface
 from src.utils.logging import logger
 
-# Initialize app
 app = FastAPI(
-    title="Energy Data Pipeline API",
-    description="Query endpoint for ingestion layer data",
+    title="Vehicle Dispatch Analytics API",
+    description="Query endpoint for dispatch analytics data",
     version="1.0.0",
 )
 
@@ -23,32 +24,32 @@ def get_db_interface() -> DBInterface:
 @app.get("/health")
 async def health():
     """Health check endpoint."""
-    return {"status": "healthy", "service": "energy-pipeline-api"}
+    return {"status": "healthy", "service": "vehicle-dispatch-api"}
 
 
-@app.get("/buildings")
-async def get_buildings(
+@app.get("/trips")
+async def get_trips(
     db: DBInterface = Depends(get_db_interface),
     limit: int = Query(100, ge=1, le=1000),
     offset: int = Query(0, ge=0),
 ):
-    """Get list of buildings from ingestion layer.
+    """Get list of taxi trips from the ingestion layer.
 
     Args:
         limit: Number of records to return (max 1000)
         offset: Number of records to skip
 
     Returns:
-        List of buildings with metadata
+        List of trips with metadata
     """
+    session = db.SessionLocal()
     try:
-        session = db.SessionLocal()
         results = (
             session.execute(
                 text(
                     """
-                SELECT id, building_id, name, building_type, created_at
-                FROM ingestion.raw_buildings
+                SELECT id, trip_id, vehicle_id, driver_id, pickup_zone, dropoff_zone, created_at
+                FROM ingestion.raw_taxi_trips
                 WHERE is_deleted = FALSE
                 ORDER BY created_at DESC
                 LIMIT :limit OFFSET :offset
@@ -59,10 +60,9 @@ async def get_buildings(
             .mappings()
             .all()
         )
-        session.close()
 
         logger.info(
-            f"Retrieved {len(results)} buildings",
+            f"Retrieved {len(results)} trips",
             extra={"extra_fields": {"limit": limit, "offset": offset}},
         )
 
@@ -73,122 +73,93 @@ async def get_buildings(
             "offset": offset,
         }
     except Exception as e:
-        logger.error(f"Error fetching buildings: {e}")
+        logger.error(f"Error fetching trips: {e}")
         raise HTTPException(status_code=500, detail=str(e))
-
-
-@app.get("/buildings/{building_id}")
-async def get_building(
-    building_id: str,
-    db: DBInterface = Depends(get_db_interface),
-):
-    """Get specific building by building_id.
-
-    Args:
-        building_id: External building identifier
-
-    Returns:
-        Building data with related addresses and meter readings
-    """
-    try:
-        # Get building
-        building = db.get_record_by_external_id(
-            "ingestion", "raw_buildings", "building_id", building_id
-        )
-
-        if not building:
-            raise HTTPException(
-                status_code=404, detail=f"Building {building_id} not found"
-            )
-
-        # Get addresses
-        session = db.SessionLocal()
-        addresses = (
-            session.execute(
-                text(
-                    """
-                SELECT id, address_id, street, city, postal_code, country
-                FROM ingestion.raw_addresses
-                WHERE building_id = :building_id AND is_deleted = FALSE
-            """
-                ),
-                {"building_id": building_id},
-            )
-            .mappings()
-            .all()
-        )
-
-        # Get meter readings
-        meters = (
-            session.execute(
-                text(
-                    """
-                SELECT meter_id, reading_date, consumption_kwh, unit
-                FROM ingestion.raw_meter_readings
-                WHERE building_id = :building_id AND is_deleted = FALSE
-                ORDER BY reading_date DESC
-                LIMIT 30
-            """
-                ),
-                {"building_id": building_id},
-            )
-            .mappings()
-            .all()
-        )
-
+    finally:
         session.close()
 
-        logger.info(
-            "Retrieved building data",
-            extra={"extra_fields": {"building_id": building_id}},
+
+@app.get("/trips/{trip_id}")
+async def get_trip(
+    trip_id: str,
+    db: DBInterface = Depends(get_db_interface),
+):
+    """Get a specific trip by trip_id.
+
+    Args:
+        trip_id: External trip identifier
+
+    Returns:
+        Trip data with derived analytics and related dispatch metadata
+    """
+    session = db.SessionLocal()
+    try:
+        trip = (
+            session.execute(
+                text(
+                    """
+                SELECT *
+                FROM ingestion.raw_taxi_trips
+                WHERE trip_id = :trip_id AND is_deleted = FALSE
+            """
+                ),
+                {"trip_id": trip_id},
+            )
+            .mappings()
+            .first()
         )
 
-        return {
-            "building": dict(building),
-            "addresses": [dict(row) for row in addresses],
-            "recent_meters": [dict(row) for row in meters],
-        }
+        logger.info(
+            "Retrieved trip data",
+            extra={"extra_fields": {"trip_id": trip_id}},
+        )
+
+        if not trip:
+            raise HTTPException(status_code=404, detail=f"Trip {trip_id} not found")
+
+        return {"trip": dict(trip)}
     except HTTPException:
         raise
     except Exception as e:
-        logger.error(f"Error fetching building: {e}")
+        logger.error(f"Error fetching trip: {e}")
         raise HTTPException(status_code=500, detail=str(e))
+    finally:
+        session.close()
 
 
-@app.get("/meters/stats")
-async def get_meter_stats(
-    building_id: Optional[str] = Query(None),
+@app.get("/dispatch/stats")
+async def get_dispatch_stats(
+    zone_id: Optional[str] = Query(None),
     db: DBInterface = Depends(get_db_interface),
 ):
-    """Get consumption statistics for meter readings.
+    """Get dispatch statistics.
 
     Args:
-        building_id: Optional filter by building_id
+        zone_id: Optional filter by zone_id
 
     Returns:
-        Statistics on consumption
+        Statistics on trips and demand
     """
+    session = db.SessionLocal()
     try:
-        session = db.SessionLocal()
-
         where_clause = ""
         params = {}
-        if building_id:
-            where_clause = "WHERE building_id = :building_id"
-            params["building_id"] = building_id
+        if zone_id:
+            where_clause = "WHERE pickup_zone = :zone_id OR dropoff_zone = :zone_id"
+            params["zone_id"] = zone_id
 
         stats = (
             session.execute(
                 text(
                     f"""
                 SELECT
-                    COUNT(*) as total_readings,
-                    AVG(consumption_kwh) as avg_consumption,
-                    MIN(consumption_kwh) as min_consumption,
-                    MAX(consumption_kwh) as max_consumption,
-                    SUM(consumption_kwh) as total_consumption
-                FROM ingestion.raw_meter_readings
-                {where_clause} AND is_deleted = FALSE
+                    COUNT(*) as total_trips,
+                    AVG(trip_distance_miles) as avg_trip_distance,
+                    AVG(fare_amount) as avg_fare,
+                    SUM(fare_amount) as total_fare
+                FROM ingestion.raw_taxi_trips
+                {where_clause}
+                {'AND' if where_clause else 'WHERE'} is_deleted = FALSE
             """
                 ),
                 params,
@@ -197,36 +168,54 @@ async def get_meter_stats(
             .first()
         )
 
-        session.close()
-
         logger.info(
-            "Retrieved meter statistics",
-            extra={"extra_fields": {"building_id": building_id or "all"}},
+            "Retrieved dispatch statistics",
+            extra={"extra_fields": {"zone_id": zone_id or "all"}},
         )
 
         return dict(stats) if stats else {"error": "No data found"}
     except Exception as e:
-        logger.error("Error fetching meter stats: {e}")
+        logger.error(f"Error fetching dispatch stats: {e}")
         raise HTTPException(status_code=500, detail=str(e))
+    finally:
+        session.close()
 
 
-@app.get("/ingestion/stats")
-async def get_ingestion_stats(
+@app.get("/analytics/stats")
+async def get_analytics_stats(
     db: DBInterface = Depends(get_db_interface),
 ):
-    """Get ingestion layer statistics.
+    """Get dispatch analytics statistics.
 
     Returns:
-        Count of records in each table
+        Count of records in each dispatch table
     """
     try:
+        trips_df = db.bulk_read("TaxiTrip")
+        vehicles_df = db.bulk_read("VehicleProfile")
+        drivers_df = db.bulk_read("DriverProfile")
+        zones_df = db.bulk_read("DispatchZone")
+
+        logger.info(
+            "Retrieved analytics statistics",
+            extra={
+                "extra_fields": {
+                    "trips_count": len(trips_df),
+                    "vehicles_count": len(vehicles_df),
+                    "drivers_count": len(drivers_df),
+                    "zones_count": len(zones_df),
+                }
+            },
+        )
+
         return {
-            "buildings": db.count_records("ingestion", "raw_buildings"),
-            "addresses": db.count_records("ingestion", "raw_addresses"),
-            "meter_readings": db.count_records("ingestion", "raw_meter_readings"),
+            "trips": len(trips_df),
+            "vehicles": len(vehicles_df),
+            "drivers": len(drivers_df),
+            "zones": len(zones_df),
         }
     except Exception as e:
-        logger.error(f"Error fetching ingestion stats: {e}")
+        logger.error(f"Error fetching analytics stats: {e}")
         raise HTTPException(status_code=500, detail=str(e))
 
 

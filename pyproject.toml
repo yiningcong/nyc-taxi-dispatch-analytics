@@ -1,5 +1,5 @@
 [project]
-name = "energy-data-pipeline"
+name = "nyc-taxi-dispatch-analytics"
 version = "0.1.0"
 description = ""
 authors = [
@@ -39,5 +39,7 @@ dev = [
     "black (>=26.3.1,<27.0.0)",
     "ruff (>=0.15.13,<0.16.0)",
     "sqlfluff (>=4.2.1,<5.0.0)",
-    "dbt-postgres (>=1.10.0,<2.0.0)"
+    "dbt-postgres (>=1.10.0,<2.0.0)",
+    "atlas-cli (>=1.0.0,<2.0.0)",
+    "atlas-provider-sqlalchemy (>=1.0.0,<2.0.0)"
 ]

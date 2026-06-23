@@ -1,113 +1,98 @@
-"""Pydantic schema for Kafka event validation."""
+"""Pydantic schema for vehicle dispatch event validation."""
 
-from pydantic import BaseModel, Field, field_validator, ConfigDict
 from datetime import datetime, timezone
 from typing import Optional
-from enum import Enum
+
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 
-class BuildingTypeEnum(str, Enum):
-    """Building classification types."""
-
-    OFFICE = "office"
-    RESIDENTIAL = "residential"
-    INDUSTRIAL = "industrial"
-    RETAIL = "retail"
-    WAREHOUSE = "warehouse"
-    OTHER = "other"
-
-
-class BuildingEventSchema(BaseModel):
-    # BaseModel: Pydantic model for data validation, type checking, JSON conversion, etc.
-    """Schema for building.created Kafka event."""
+class TaxiTripEventSchema(BaseModel):
+    """Schema for taxi.trip.created Kafka event."""
 
     model_config = ConfigDict(str_strip_whitespace=True)
 
-    event_type: str = Field(
-        "building.created", description="Event type identifier"
-    )  # Automatically validates this is a string with BaseModel's built-in validation
-    building_id: str = Field(
-        ..., min_length=3, description="Unique building identifier"
-    )
-    name: str = Field(..., min_length=1, max_length=255, description="Building name")
-    building_type: Optional[BuildingTypeEnum] = Field(
-        None, description="Building classification"
-    )
+    event_type: str = Field("taxi.trip.created", description="Event type identifier")
+    trip_id: str = Field(..., min_length=3, description="Unique trip identifier")
+    vehicle_id: str = Field(..., min_length=3, description="Vehicle assigned to trip")
+    driver_id: str = Field(..., min_length=3, description="Driver assigned to trip")
+    pickup_zone: str = Field(..., min_length=1, description="Pickup zone identifier")
+    dropoff_zone: str = Field(..., min_length=1, description="Dropoff zone identifier")
+    pickup_datetime: datetime = Field(..., description="Pickup timestamp")
+    dropoff_datetime: Optional[datetime] = Field(None, description="Dropoff timestamp")
+    passenger_count: int = Field(..., ge=1, le=8, description="Passenger count")
+    trip_distance_miles: float = Field(..., ge=0, description="Trip distance in miles")
+    fare_amount: float = Field(..., ge=0, description="Fare amount")
+    tip_amount: float = Field(0.0, ge=0, description="Tip amount")
     created_at: datetime = Field(
         default_factory=lambda: datetime.now(timezone.utc),
         description="Event creation timestamp",
     )
 
-    @field_validator("building_id")
-    def validate_building_id(cls, v):
-        """Ensure building_id is a alphanumeric with hyphens/underscores."""
-        if not all(c.isalnum() or c in "-_" for c in v):
-            raise ValueError(
-                "building id must be alphanumeric with hyphens/underscores only"
-            )
-        return v
-
-
-class AddressEventSchema(BaseModel):
-    """Schema for address.created Kafka event."""
-
-    model_config = ConfigDict(str_strip_whitespace=True)
-
-    event_type: str = Field("address.created", description="Event type identifier")
-    address_id: str = Field(..., min_length=3, description="Unique address identifier")
-    building_id: str = Field(..., min_length=3, description="Reference to building")
-    street: str = Field(..., min_length=1, max_length=255, description="Street address")
-    city: str = Field(..., min_length=1, max_length=100, description="City name")
-    postal_code: str = Field(
-        ..., min_length=3, max_length=20, description="Postal code"
-    )
-    country: str = Field("USA", max_length=100, description="Country name")
-    created_at: datetime = Field(
-        default_factory=lambda: datetime.now(timezone.utc),
-        description="Event creation timestamp",
-    )
-
-    @field_validator("postal_code")
-    def validate_postal_code(cls, v):
-        """Ensure postal_code is not empty"""
-        if not v.strip():
-            raise ValueError("postal_code cannot be empty")
-        return v.upper()
-
-
-class MeterReadingEventSchema(BaseModel):
-    """Schema for meter.reading Kafka event."""
-
-    model_config = ConfigDict(str_strip_whitespace=True)
-
-    event_type: str = Field("meter.reading", description="Event type identifier")
-    meter_id: str = Field(..., min_length=3, description="Unique meter identifier")
-    building_id: str = Field(..., min_length=3, description="Reference to building")
-    reading_date: datetime = Field(..., description="Date/time of meter reading")
-    consumption_kwh: float = Field(
-        ..., gt=0, le=999999.99, description="Energy consumption in kWh"
-    )
-    unit: str = Field("kWh", description="Unit of measurement")
-    created_at: datetime = Field(
-        default_factory=lambda: datetime.now(timezone.utc),
-        description="Event creation timestamp",
-    )
-    # lambda: creates an anonymous, executable function that returns the exact current time in Coordinated Universal Time (UTC) whenever it is called.
-    # It acts exactly like writing def get_time(): return ....
-
-    @field_validator("consumption_kwh")
-    def validate_consumption(cls, v):
-        """Ensure consumption is non-negative."""
+    @field_validator("trip_distance_miles", "fare_amount", "tip_amount")
+    def validate_money_and_distance(cls, v):
         if v < 0:
-            raise ValueError("consumption_kwh cannot be negative")
+            raise ValueError("Numeric trip fields cannot be negative")
         return round(v, 2)
+
+
+class VehicleStatusEventSchema(BaseModel):
+    """Schema for vehicle.status Kafka event."""
+
+    model_config = ConfigDict(str_strip_whitespace=True)
+
+    event_type: str = Field("vehicle.status", description="Event type identifier")
+    vehicle_id: str = Field(..., min_length=3, description="Unique vehicle identifier")
+    status: str = Field(..., min_length=1, description="Vehicle status")
+    current_zone: str = Field(..., min_length=1, description="Current zone identifier")
+    available_at: Optional[datetime] = Field(None, description="Availability timestamp")
+    created_at: datetime = Field(
+        default_factory=lambda: datetime.now(timezone.utc),
+        description="Event creation timestamp",
+    )
+
+
+class DriverStatusEventSchema(BaseModel):
+    """Schema for driver.status Kafka event."""
+
+    model_config = ConfigDict(str_strip_whitespace=True)
+
+    event_type: str = Field("driver.status", description="Event type identifier")
+    driver_id: str = Field(..., min_length=3, description="Unique driver identifier")
+    status: str = Field(..., min_length=1, description="Driver status")
+    current_zone: str = Field(..., min_length=1, description="Current zone identifier")
+    created_at: datetime = Field(
+        default_factory=lambda: datetime.now(timezone.utc),
+        description="Event creation timestamp",
+    )
+
+
+class DispatchRequestEventSchema(BaseModel):
+    """Schema for dispatch.requested Kafka event."""
+
+    model_config = ConfigDict(str_strip_whitespace=True)
+
+    event_type: str = Field("dispatch.requested", description="Event type identifier")
+    request_id: str = Field(
+        ..., min_length=3, description="Unique dispatch request identifier"
+    )
+    request_zone: str = Field(..., min_length=1, description="Zone needing coverage")
+    request_time: datetime = Field(..., description="Request timestamp")
+    expected_passenger_count: int = Field(
+        ..., ge=1, le=8, description="Expected riders"
+    )
+    urgency_score: float = Field(..., ge=0, le=1, description="Dispatch urgency score")
+    created_at: datetime = Field(
+        default_factory=lambda: datetime.now(timezone.utc),
+        description="Event creation timestamp",
+    )
 
 
 # Event type to schema mapping
 EVENT_SCHEMA_MAP = {
-    "building.created": BuildingEventSchema,
-    "address.created": AddressEventSchema,
-    "meter.reading": MeterReadingEventSchema,
+    "taxi.trip.created": TaxiTripEventSchema,
+    "vehicle.status": VehicleStatusEventSchema,
+    "driver.status": DriverStatusEventSchema,
+    "dispatch.requested": DispatchRequestEventSchema,
 }
 
 

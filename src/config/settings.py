@@ -15,8 +15,8 @@ class DatabaseConfig(BaseModel):
     port: int = 5433
     username: str = "postgres"
     password: str = "password"
-    database: str = "energy_pipeline_db"
-    schema: str = "ingestion"
+    database: str = "dispatch_analytics_db"
+    db_schema: str = "dispatch"
 
     @computed_field
     @property
@@ -32,8 +32,8 @@ class KafkaConfig(BaseModel):
     """Kafka connection configuration with validation."""
 
     bootstrap_servers: str = "127.0.0.1:9092"
-    consumer_group: str = "energy-pipeline-consumer"
-    topics: str = "building.events,address.events,meter.events"
+    consumer_group: str = "vehicle-dispatch-consumer"
+    topics: str = "taxi.trip,vehicle.status,driver.status,dispatch.requested"
 
     @computed_field
     @property
@@ -54,7 +54,7 @@ class Settings(BaseSettings):
     )
 
     # Application
-    app_name: str = "energy-pipeline"
+    app_name: str = "vehicle-dispatch-strategies"
     environment: EnvironmentEnum = EnvironmentEnum.LOCAL
     log_level: LogLevelEnum = LogLevelEnum.INFO
 
@@ -63,13 +63,13 @@ class Settings(BaseSettings):
     db_port: int = 5433
     db_username: str = "postgres"
     db_password: str = "password"
-    db_name: str = "energy_pipeline_db"
-    db_schema: str = "ingestion"
+    db_name: str = "dispatch_analytics_db"
+    db_schema: str = "dispatch"
 
     # Kafka
     kafka_bootstrap_servers: str = "127.0.0.1:9092"
-    kafka_consumer_group: str = "energy-pipeline-consumer"
-    kafka_topics: str = "building.events,address.events,meter.events"
+    kafka_consumer_group: str = "vehicle-dispatch-consumer"
+    kafka_topics: str = "taxi.trip,vehicle.status,driver.status,dispatch.requested"
 
     @computed_field
     @property
@@ -81,8 +81,14 @@ class Settings(BaseSettings):
             username=self.db_username,
             password=self.db_password,
             database=self.db_name,
-            schema=self.db_schema,
+            db_schema=self.db_schema,
         )
+
+    @computed_field
+    @property
+    def database_url(self) -> str:
+        """Computed SQLAlchemy database URL for compatibility with existing callers."""
+        return self.database.connection_url
 
     @computed_field
     @property
