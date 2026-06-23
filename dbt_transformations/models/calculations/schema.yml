@@ -1,0 +1,40 @@
+version: 2
+
+models:
+  - name: zone_hotspots
+    columns:
+      - name: hotspot_id
+        tests:
+          - not_null
+          - unique
+      - name: zone_id
+        tests:
+          - not_null
+      - name: demand_index
+        tests:
+          - not_null
+
+  - name: dispatch_demand_forecasts
+    columns:
+      - name: zone_id
+        tests:
+          - not_null
+      - name: forecast_window_start
+        tests:
+          - not_null
+      - name: forecast_window_end
+        tests:
+          - not_null
+
+  - name: driver_shift_assignments
+    columns:
+      - name: assignment_id
+        tests:
+          - not_null
+          - unique
+      - name: driver_id
+        tests:
+          - not_null
+      - name: vehicle_id
+        tests:
+          - not_null

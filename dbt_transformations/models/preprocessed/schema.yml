@@ -1,0 +1,25 @@
+version: 2
+
+models:
+  - name: prep_zone_activity
+    columns:
+      - name: zone_activity_key
+        tests:
+          - not_null
+          - unique
+      - name: zone_id
+        tests:
+          - not_null
+      - name: total_orders
+        tests:
+          - not_null
+
+  - name: prep_zone_supply
+    columns:
+      - name: zone_supply_key
+        tests:
+          - not_null
+          - unique
+      - name: zone_id
+        tests:
+          - not_null

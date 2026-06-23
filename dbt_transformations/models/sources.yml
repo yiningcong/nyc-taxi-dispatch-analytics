@@ -2,103 +2,127 @@ version: 2
 
 sources:
   - name: ingestion
-    description: "Raw data from Kafka ingestion layer"
-    database: "{{ var('database_name', 'energy_pipeline_db') }}"
+    description: "Raw dispatch analytics data from Kafka ingestion layer"
+    database: "{{ var('database_name', 'dispatch_analytics_db') }}"
     schema: ingestion
     tables:
-      - name: raw_buildings
-        description: "Raw building data from Kafka events"
+      - name: raw_taxi_trips
+        description: "Raw taxi trip events from Kafka"
         columns:
           - name: id
-            description: "Unique record identifier (UUID)"
+            description: "Unique record identifier"
             tests:
               - not_null
               - unique
-          - name: building_id
-            description: "External building identifier"
+          - name: trip_id
+            description: "External trip identifier"
             tests:
               - not_null
               - unique
-          - name: name
-            description: "Building name"
+          - name: vehicle_id
+            description: "Vehicle assigned to the trip"
             tests:
               - not_null
-          - name: building_type
-            description: "Building classification"
+          - name: driver_id
+            description: "Driver assigned to the trip"
+            tests:
+              - not_null
+          - name: pickup_zone
+            description: "Pickup zone"
+            tests:
+              - not_null
+          - name: pickup_datetime
+            description: "Pickup timestamp"
+            tests:
+              - not_null
           - name: created_at
             description: "Record creation timestamp"
             tests:
               - not_null
-          - name: updated_at
-            description: "Record last update timestamp"
           - name: is_deleted
             description: "Soft delete flag"
 
-      - name: raw_addresses
-        description: "Raw address data from Kafka events"
+      - name: raw_vehicles
+        description: "Raw vehicle profile events from Kafka"
         columns:
           - name: id
             description: "Unique record identifier"
             tests:
               - not_null
               - unique
-          - name: address_id
-            description: "External address identifier"
+          - name: vehicle_id
+            description: "External vehicle identifier"
             tests:
               - not_null
               - unique
-          - name: building_id
-            description: "Reference to building"
-            tests:
-              - not_null
-              - relationships:
-                  arguments:
-                    to: source('ingestion', 'raw_buildings')
-                    field: building_id
-          - name: street
-            description: "Street address"
-          - name: city
-            description: "City name"
-          - name: postal_code
-            description: "Postal code"
+          - name: current_zone
+            description: "Current vehicle zone"
+          - name: status
+            description: "Vehicle availability status"
           - name: created_at
             description: "Record creation timestamp"
             tests:
               - not_null
 
-      - name: raw_meter_readings
-        description: "Raw meter reading data from Kafka events"
+      - name: raw_drivers
+        description: "Raw driver profile events from Kafka"
         columns:
           - name: id
             description: "Unique record identifier"
             tests:
               - not_null
               - unique
-          - name: meter_id
-            description: "External meter identifier"
+          - name: driver_id
+            description: "External driver identifier"
             tests:
               - not_null
               - unique
-          - name: building_id
-            description: "Reference to building"
-            tests:
-              - not_null
-              - relationships:
-                  arguments:
-                    to: source('ingestion', 'raw_buildings')
-                    field: building_id
-          - name: reading_date
-            description: "Timestamp of meter reading"
-            tests:
-              - not_null
-          - name: consumption_kwh
-            description: "Energy consumption in kWh"
-            tests:
-              - not_null
-              - positive_values
-          - name: unit
-            description: "Unit of measurement (kWh)"
+          - name: current_zone
+            description: "Current driver zone"
+          - name: status
+            description: "Driver availability status"
           - name: created_at
             description: "Record creation timestamp"
             tests:
               - not_null
+
+      - name: ride_requests
+        description: "Raw ride request events from Kafka"
+        columns:
+          - name: id
+            description: "Unique record identifier"
+            tests:
+              - not_null
+              - unique
+          - name: request_id
+            description: "External request identifier"
+            tests:
+              - not_null
+              - unique
+          - name: request_zone
+            description: "Requested pickup zone"
+            tests:
+              - not_null
+          - name: request_time
+            description: "Ride request timestamp"
+            tests:
+              - not_null
+          - name: created_at
+            description: "Record creation timestamp"
+            tests:
+              - not_null
+
+      - name: raw_dispatch_zones
+        description: "Reference dispatch zones"
+        columns:
+          - name: id
+            description: "Unique record identifier"
+            tests:
+              - not_null
+              - unique
+          - name: zone_id
+            description: "External zone identifier"
+            tests:
+              - unique
+          - name: zone_name
+            description: "Human-readable zone name"
