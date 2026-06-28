@@ -62,7 +62,7 @@ class RawVehicle(Base):
     vehicle_type = Column(String(50))
     vehicle_class = Column(String(50))
     license_plate = Column(String(20))
-    year = Column(Integer)
+    model_year = Column(Integer)
     status = Column(String(50))
     current_zone = Column(String(100))
     active_since = Column(DateTime(timezone=True))
