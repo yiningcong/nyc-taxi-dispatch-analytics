@@ -1,14 +1,15 @@
-.PHONY: help setup test lint format docker-up docker-down init-db run-consumer seed-data clean dbt-run dbt-test api-run pre-commit-install docker-build-consumer-image k8s-apply k8s-delete k8s-port-forward-api k8s-create-secret airflow-helm-install airflow-helm-uninstall airflow-port-forward-web airflow-trigger-workflow2-full airflow-trigger-workflow2-incremental bootstrap airflow-init-local airflow-local-standalone airflow-local-api airflow-prepare-auth airflow-stop-local
+.PHONY: help setup test lint format docker-up docker-down init-db dispatch-init-db run-consumer seed-data clean dbt-run dbt-test dbt-lint dbt-format dbt-docs api-run pre-commit-install docker-build-consumer-image k8s-apply k8s-delete k8s-port-forward-api k8s-create-secret airflow-helm-install airflow-helm-uninstall airflow-port-forward-web airflow-trigger-workflow2-full airflow-trigger-workflow2-incremental bootstrap airflow-init-local airflow-local-standalone airflow-local-api airflow-prepare-auth airflow-stop-local kafka-e2e kafka-e2e-keep-running ci-test-docker ci-test-docker-local atlas-migrate-diff atlas-migrate-apply atlas-migrate-hash
 
 help:
-	@echo "Energy Data Pipeline - Available Commands"
-	@echo "=========================================="
+	@echo "NYC Taxi Dispatch Analytics - Available Commands"
+	@echo "=================================================="
 	@echo "SETUP & ENVIRONMENT"
 	@echo "  make setup              - Install dependencies & hooks"
 	@echo "  make bootstrap          - One-time setup for new clones"
 	@echo "  make docker-up          - Start Docker containers"
 	@echo "  make docker-down        - Stop Docker containers"
 	@echo "  make init-db            - Initialize database schema"
+	@echo "  make dispatch-init-db   - Initialize dispatch demo DB from migration SQL"
 	@echo "  make airflow-stop-local - Stop local Airflow processes on this machine"
 	@echo "  make airflow-prepare-auth - Write local dev Airflow credentials"
 	@echo "  make airflow-init-local - Initialize Airflow metadata DB"
@@ -20,19 +21,28 @@ help:
 	@echo "  make pre-commit-install - Install pre-commit hooks"
 	@echo "  make pre-commit-run     - Run pre-commit on all files"
 	@echo ""
+	@echo "DATABASE MIGRATIONS (Atlas - for ingestion layer)"
+	@echo "  make atlas-migrate-diff  - Generate migrations from ORM changes"
+	@echo "  make atlas-migrate-apply - Apply pending migrations to DB"
+	@echo "  make atlas-migrate-hash  - Recompute migration hashes (after manual edits)"
+	@echo ""
+	@echo "DBT TRANSFORMATIONS (for preprocessed & calculations layers)"
+	@echo "  make dbt-run            - Run dbt models"
+	@echo "  make dbt-test           - Run dbt data quality tests"
+	@echo "  make dbt-lint           - Check dbt SQL style (SQLFluff)"
+	@echo "  make dbt-format         - Auto-format dbt SQL"
+	@echo "  make dbt-docs           - Generate dbt documentation"
+	@echo ""
 	@echo "RUNNING SERVICES"
 	@echo "  make run-consumer       - Start Kafka consumer"
 	@echo "  make api-run            - Start FastAPI query server"
 	@echo "  make airflow-local-standalone - Run Airflow all-in-one at localhost:8080"
 	@echo "  make airflow-local-api  - Run Airflow API server at localhost:8080"
 	@echo "  make seed-data          - Generate & load test data"
+	@echo "  make kafka-e2e          - Run Kafka -> Postgres -> API verification"
+	@echo "  make kafka-e2e-keep-running - Same verification but leave API + consumer up"
 	@echo "  make airflow-trigger-workflow2-full - Trigger full Workflow 2 orchestration"
 	@echo "  make airflow-trigger-workflow2-incremental - Trigger incremental Workflow 2 orchestration"
-	@echo ""
-	@echo "dbt TRANSFORMATIONS"
-	@echo "  make dbt-run            - Run dbt models"
-	@echo "  make dbt-test           - Run dbt tests (data quality)"
-	@echo "  make dbt-docs           - Generate dbt documentation"
 	@echo ""
 	@echo "KUBERNETES"
 	@echo "  make docker-build-consumer-image - Build app image for k8s"
@@ -47,6 +57,8 @@ help:
 	@echo "UTILITIES"
 	@echo "  make clean              - Clean up artifacts"
 	@echo "  make quickstart         - Setup + Docker + DB + Tests"
+	@echo "  make ci-test-docker     - Clean Docker E2E verification"
+	@echo "  make ci-test-docker-local - Clean E2E run that leaves services running"
 	@echo ""
 
 setup:
@@ -85,7 +97,7 @@ docker-up:
 	docker-compose up -d
 	@echo "Waiting for services to be ready..."
 	sleep 3
-	docker-compose exec -T postgres psql -U postgres -c "CREATE DATABASE energy_pipeline_test;" || true
+	docker-compose exec -T postgres psql -U postgres -c "CREATE DATABASE dispatch_analytics_test;" || true
 	@echo "✓ Containers started!"
 	@echo "  PostgreSQL:  localhost:5433"
 	@echo "  Kafka:       localhost:9092"
@@ -98,8 +110,13 @@ docker-down:
 
 init-db:
 	@echo "Initializing database schema..."
-	docker-compose exec -T postgres psql -U postgres -d energy_pipeline_db < scripts/001_initial_schema.sql
+	poetry run python scripts/kafka/run_local_e2e.py --setup-only
 	@echo "✓ Database schema initialized!"
+
+dispatch-init-db:
+	@echo "Initializing dispatch demo database from repo migration SQL..."
+	poetry run python scripts/kafka/run_local_e2e.py --setup-only
+	@echo "✓ Dispatch demo database initialized!"
 
 run-consumer:
 	@echo "Starting Kafka consumer..."
@@ -107,9 +124,9 @@ run-consumer:
 	poetry run python -m src.kafka_consumer.consumer
 
 seed-data:
-	@echo "Seeding test data (10 buildings x 30 readings)..."
+	@echo "Seeding dispatch test data (10 vehicles x 30 trips)..."
 	poetry run python scripts/seed_test_data.py 10 30
-	@echo "✓ Test data seeded!"
+	@echo "✓ Dispatch test data seeded!"
 
 clean:
 	@echo "Cleaning up artifacts..."
@@ -123,7 +140,7 @@ quickstart: setup docker-up init-db
 	@echo "✓ Environment ready! Next steps:"
 	@echo "  1. Run tests:     make test"
 	@echo "  2. Run consumer:  make run-consumer"
-	@echo "  3. Seed data:     make seed-data"
+	@echo "  3. Seed dispatch data: make seed-data"
 	@echo "  4. Query API:     make api-run"
 
 pre-commit-install:
@@ -145,11 +162,53 @@ dbt-test:
 	cd dbt_transformations && poetry run dbt test --profiles-dir ./profiles
 	@echo "✓ dbt tests complete!"
 
+dbt-lint:
+	@echo "Checking dbt SQL style with SQLFluff..."
+	cd dbt_transformations && poetry run sqlfluff lint models/ --dialect postgres
+	@echo "✓ dbt lint complete!"
+
+dbt-format:
+	@echo "Auto-formatting dbt SQL with SQLFluff..."
+	cd dbt_transformations && poetry run sqlfluff fix models/ --dialect postgres
+	@echo "✓ dbt format complete!"
+
 dbt-docs:
 	@echo "Generating dbt documentation..."
 	cd dbt_transformations && poetry run dbt docs generate --profiles-dir ./profiles
 	cd dbt_transformations && poetry run dbt docs serve --profiles-dir ./profiles
 	@echo "✓ dbt docs available at http://localhost:8000"
+
+atlas-create-dev-db:
+	@echo "Creating Atlas scratch database (dispatch_analytics_db_atlas)..."
+	@docker-compose exec -T postgres psql -U postgres -c "CREATE DATABASE dispatch_analytics_db_atlas;" 2>&1 | grep -v 'already exists' || true
+	@docker-compose exec -T postgres psql -U postgres -d dispatch_analytics_db_atlas -c "CREATE SCHEMA IF NOT EXISTS ingestion;" 2>&1 | true
+	@echo "✓ Atlas dev database ready"
+
+atlas-migrate-diff: atlas-create-dev-db
+	@echo "Generating migrations from ORM changes (src/models/ingestion/)..."
+	@echo "Atlas compares ingestion ORM models against dispatch_analytics_db ingestion schema"
+	poetry run atlas migrate diff \
+		--env dev \
+		--var server=localhost \
+		--var port=5433 \
+		--var password=password \
+		--var db_name=dispatch_analytics_db
+	@echo "✓ Migration generated (if changes detected)"
+
+atlas-migrate-apply:
+	@echo "Applying pending Atlas migrations..."
+	poetry run atlas migrate apply \
+		--env dev \
+		--var server=localhost \
+		--var port=5433 \
+		--var password=password \
+		--var db_name=dispatch_analytics_db
+	@echo "✓ Migrations applied!"
+
+atlas-migrate-hash:
+	@echo "Recomputing Atlas migration hashes (use after manual SQL edits)..."
+	poetry run atlas migrate hash --dir file://migrations
+	@echo "✓ Migration hashes recomputed!"
 
 api-run:
 	@echo "Starting FastAPI query server..."
@@ -166,12 +225,22 @@ test-performance:
 	poetry run pytest tests/ -m performance -v --profile
 
 benchmark:
-	@echo "Running performance benchmarks..."
+	@echo "Running dispatch performance benchmarks..."
 	poetry run python scripts/benchmark.py
 
 integration-test:
 	@echo "Running full integration tests..."
 	pytest tests/integration/ -v --tb=short
+
+kafka-e2e:
+	@echo "Running dispatch Kafka -> Postgres -> API verification..."
+	poetry run python scripts/kafka/run_local_e2e.py
+	@echo "✓ Dispatch Kafka E2E verification passed!"
+
+kafka-e2e-keep-running:
+	@echo "Running dispatch Kafka -> Postgres -> API verification and leaving services up..."
+	poetry run python scripts/kafka/run_local_e2e.py --clean --keep-running
+	@echo "✓ Verification passed. API and consumer are still running."
 
 # Developer workflow
 dev-setup: setup pre-commit-install docker-up init-db
@@ -181,20 +250,30 @@ dev-setup: setup pre-commit-install docker-up init-db
 ci-check: lint test
 	@echo "✓ CI checks passed!"
 
+ci-test-docker:
+	@echo "Running clean Docker E2E verification..."
+	poetry run python scripts/kafka/run_local_e2e.py --clean --teardown
+	@echo "✓ ci-test-docker completed successfully!"
+
+ci-test-docker-local:
+	@echo "Running clean local E2E flow and leaving services available..."
+	poetry run python scripts/kafka/run_local_e2e.py --clean --keep-running
+	@echo "✓ ci-test-docker-local completed successfully!"
+
 docker-build-consumer-image:
 	@echo "Building k8s app image..."
-	docker build -f docker/Dockerfile.consumer -t energy-data-pipeline-consumer:latest .
-	@echo "✓ Image built: energy-data-pipeline-consumer:latest"
+	docker build -f docker/Dockerfile.consumer -t nyc-taxi-dispatch-analytics:latest .
+	@echo "✓ Image built: nyc-taxi-dispatch-analytics:latest"
 
 k8s-create-secret:
-	@echo "Creating Kubernetes secret (energy-pipeline namespace)..."
-	kubectl create namespace energy-pipeline --dry-run=client -o yaml | kubectl apply -f -
-	kubectl create secret generic energy-pipeline-secrets \
+	@echo "Creating Kubernetes secret (nyc-taxi-dispatch-analytics namespace)..."
+	kubectl create namespace nyc-taxi-dispatch-analytics --dry-run=client -o yaml | kubectl apply -f -
+	kubectl create secret generic nyc-taxi-dispatch-analytics-secrets \
 		--from-literal=DB_USERNAME=postgres \
 		--from-literal=DB_PASSWORD=password \
-		-n energy-pipeline \
+		-n nyc-taxi-dispatch-analytics \
 		--dry-run=client -o yaml | kubectl apply -f -
-	@echo "✓ Secret upserted: energy-pipeline-secrets"
+	@echo "✓ Secret upserted: nyc-taxi-dispatch-analytics-secrets"
 
 k8s-apply:
 	@echo "Applying Kubernetes manifests..."
@@ -208,7 +287,7 @@ k8s-delete:
 
 k8s-port-forward-api:
 	@echo "Port-forwarding API service to localhost:8000"
-	kubectl -n energy-pipeline port-forward service/query-api 8000:8000
+	kubectl -n nyc-taxi-dispatch-analytics port-forward service/query-api 8000:8000
 
 airflow-helm-install:
 	@echo "Installing Airflow Helm chart (namespace: airflow)..."

@@ -10,7 +10,9 @@ Provides:
 """
 
 import os
+import sys
 from importlib import import_module
+from pathlib import Path
 from typing import Callable, Any
 
 # Import PythonOperator with proper fallback for different Airflow versions
@@ -26,13 +28,10 @@ def get_base_arguments() -> dict[str, str]:
     """Standard arguments passed to every pipeline task via Airflow Params.
 
     Returns:
-        Dict with tenant_id and write_output pulled from DAG params.
+        Dict with write_output pulled from DAG params.
         Note: Values are Jinja2 templates rendered by Airflow at runtime.
     """
     return {
-        # Prefer dag_run.conf values (from UI/API/TriggerDagRunOperator),
-        # then fall back to static DAG params.
-        "tenant_id": "{{ dag_run.conf.get('tenant_id', params.tenant_id) }}",
         "write_output": "{{ dag_run.conf.get('write_output', params.write_output) }}",
     }
 
@@ -51,33 +50,45 @@ def get_pipeline_task(
         pipeline_func: Function name in the module (e.g., "run_energy_audit_pipeline")
 
     Returns:
-        Callable that accepts tenant_id/write_output and returns an operator
+        Callable that accepts write_output and returns an operator
     """
     # Detect if running in Kubernetes environment
     in_cluster = os.environ.get("AIRFLOW_K8S_IN_CLUSTER", "false").lower() == "true"
     is_local = ENV == "dev" or not in_cluster
 
-    def create_operator(tenant_id: str, write_output: bool) -> Any:
+    def create_operator(write_output: bool) -> Any:
         """Factory function to create the appropriate operator based on environment."""
         if is_local:
             # Local execution: use PythonOperator to call pipeline function directly
             def run_pipeline(**context) -> Any:
+                # Ensure local Airflow task runtime can import project modules (e.g., src.*).
+                project_root = Path(__file__).resolve().parents[3]
+                if str(project_root) not in sys.path:
+                    sys.path.insert(0, str(project_root))
+
                 # Import the pipeline function dynamically
                 from src.db_interface.interface import DBInterface
                 from src.config.settings import settings
-                from uuid import UUID
 
                 # Get actual values from task context (Airflow renders templates here)
-
-                # Extract tenant_id and write_output from the DAG run config
                 dag_run = context.get("dag_run")
+                params = context.get("params") or {}
+
+                def _parse_bool(value: Any) -> bool:
+                    if isinstance(value, bool):
+                        return value
+                    if isinstance(value, str):
+                        return value.strip().lower() in {"1", "true", "yes", "y", "on"}
+                    return bool(value)
+
                 if dag_run and dag_run.conf:
-                    actual_tenant_id = dag_run.conf.get("tenant_id", "")
-                    actual_write_output = dag_run.conf.get("write_output", False)
+                    actual_write_output = _parse_bool(
+                        dag_run.conf.get("write_output", False)
+                    )
                 else:
-                    # Fallback if no config provided
-                    actual_tenant_id = tenant_id
-                    actual_write_output = write_output
+                    actual_write_output = _parse_bool(
+                        params.get("write_output", write_output)
+                    )
 
                 module = import_module(pipeline_module)
                 func = getattr(module, pipeline_func)
@@ -85,21 +96,17 @@ def get_pipeline_task(
                 # Create DB interface for the pipeline
                 db_interface = DBInterface(settings.database.connection_url)
 
-                # Call the function with db_interface, tenant_id, and write_output
+                # Call the function with db_interface and write_output
                 # The @run_with_io decorator will detect this is Database I/O mode
                 return func(
                     db_interface=db_interface,
-                    tenant_id=(
-                        UUID(actual_tenant_id)
-                        if isinstance(actual_tenant_id, str)
-                        else actual_tenant_id
-                    ),
                     write_output=actual_write_output,
                 )
 
             return PythonOperator(
                 task_id=task_id,
                 python_callable=run_pipeline,
+                do_xcom_push=False,
             )
         else:
             # Kubernetes execution: use KubernetesPodOperator
@@ -112,9 +119,11 @@ def get_pipeline_task(
                     "airflow.providers.cncf.kubernetes.operators.kubernetes_pod"
                 ).KubernetesPodOperator
 
-            namespace = os.environ.get("AIRFLOW_K8S_NAMESPACE", "energy-pipeline")
+            namespace = os.environ.get(
+                "AIRFLOW_K8S_NAMESPACE", "nyc-taxi-dispatch-analytics"
+            )
             image = os.environ.get(
-                "AIRFLOW_PIPELINE_IMAGE", "energy-data-pipeline-consumer:latest"
+                "AIRFLOW_PIPELINE_IMAGE", "nyc-taxi-dispatch-analytics:latest"
             )
             kube_config = os.environ.get(
                 "KUBECONFIG", os.path.expanduser("~/.kube/config")
@@ -135,8 +144,6 @@ def get_pipeline_task(
                     pipeline_module,
                     "--pipeline-func",
                     pipeline_func,
-                    "--tenant-id",
-                    tenant_id,
                     "--write-output",
                     str(write_output).lower(),
                 ],
