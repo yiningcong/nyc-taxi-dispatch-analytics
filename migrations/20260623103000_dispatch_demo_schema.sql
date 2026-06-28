@@ -1,7 +1,8 @@
 -- Dispatch demo schema for local Kafka -> Postgres -> API verification.
--- Keeps schema creation in a repo-managed migration file instead of embedding it in Python.
-
+-- Keeps schema creation in a repo-managed migration file
+-- instead of embedding it in Python.
 CREATE SCHEMA IF NOT EXISTS ingestion;
+
 CREATE SCHEMA IF NOT EXISTS dispatch;
 
 CREATE TABLE IF NOT EXISTS ingestion.raw_taxi_trips (
@@ -28,7 +29,7 @@ CREATE TABLE IF NOT EXISTS ingestion.raw_vehicles (
     vehicle_type VARCHAR(50),
     vehicle_class VARCHAR(50),
     license_plate VARCHAR(20),
-    year INT,
+    model_year INT,
     status VARCHAR(50),
     current_zone VARCHAR(100),
     active_since TIMESTAMP WITH TIME ZONE,
