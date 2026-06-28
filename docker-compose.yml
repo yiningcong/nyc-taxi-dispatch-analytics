@@ -2,11 +2,11 @@ services:
   # PostgreSQL Database
   postgres:
     image: postgres:15-alpine
-    container_name: energy-pipeline-postgres
+    container_name: nyc-taxi-dispatch-analytics-postgres
     environment:
       POSTGRES_USER: postgres
       POSTGRES_PASSWORD: password
-      POSTGRES_DB: energy_pipeline_db
+      POSTGRES_DB: dispatch_analytics_db
     ports:
       - "5433:5432"
     volumes:
@@ -17,24 +17,24 @@ services:
       timeout: 5s
       retries: 5
     networks:
-      - energy-pipeline
+      - nyc-taxi-dispatch-analytics
 
   # Apache ZooKeeper (Kafka coordinator)
   zookeeper:
     image: confluentinc/cp-zookeeper:7.5.0
-    container_name: energy-pipeline-zookeeper
+    container_name: nyc-taxi-dispatch-analytics-zookeeper
     environment:
       ZOOKEEPER_CLIENT_PORT: 2181
       ZOOKEEPER_TICK_TIME: 2000
     ports:
       - "2181:2181"
     networks:
-      - energy-pipeline
+      - nyc-taxi-dispatch-analytics
 
   # Apache Kafka
   kafka:
     image: confluentinc/cp-kafka:7.5.0
-    container_name: energy-pipeline-kafka
+    container_name: nyc-taxi-dispatch-analytics-kafka
     depends_on:
       - zookeeper
     ports:
@@ -48,34 +48,35 @@ services:
       KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
       KAFKA_AUTO_CREATE_TOPICS_ENABLE: "true"
     networks:
-      - energy-pipeline
+      - nyc-taxi-dispatch-analytics
 
   # Kafka Topic Creator (utility)
   kafka-setup:
     image: confluentinc/cp-kafka:7.5.0
-    container_name: energy-pipeline-kafka-setup
+    container_name: nyc-taxi-dispatch-analytics-kafka-setup
     depends_on:
       - kafka
     entrypoint: ["/bin/sh", "-c"]
     command:
       - |
-        kafka-topics --bootstrap-server kafka:29092 --create --if-not-exists --topic building.events --replication-factor 1 --partitions 1
-        kafka-topics --bootstrap-server kafka:29092 --create --if-not-exists --topic address.events --replication-factor 1 --partitions 1
-        kafka-topics --bootstrap-server kafka:29092 --create --if-not-exists --topic meter.events --replication-factor 1 --partitions 1
+        kafka-topics --bootstrap-server kafka:29092 --create --if-not-exists --topic taxi.trip --replication-factor 1 --partitions 1
+        kafka-topics --bootstrap-server kafka:29092 --create --if-not-exists --topic vehicle.status --replication-factor 1 --partitions 1
+        kafka-topics --bootstrap-server kafka:29092 --create --if-not-exists --topic driver.status --replication-factor 1 --partitions 1
+        kafka-topics --bootstrap-server kafka:29092 --create --if-not-exists --topic dispatch.requested --replication-factor 1 --partitions 1
         echo "Topics created successfully"
     networks:
-      - energy-pipeline
+      - nyc-taxi-dispatch-analytics
 
 volumes:
   postgres_data:
     driver: local
 
 networks:
-  energy-pipeline:
+  nyc-taxi-dispatch-analytics:
     driver: bridge
 
 # Usage:
 # docker-compose up -d              # Start all services
 # docker-compose down               # Stop all services
 # docker-compose logs -f kafka      # View logs
-# docker-compose exec postgres psql -U postgres -d energy_pipeline_db  # Connect to PostgreSQL
+# docker-compose exec postgres psql -U postgres -d dispatch_analytics_db  # Connect to PostgreSQL

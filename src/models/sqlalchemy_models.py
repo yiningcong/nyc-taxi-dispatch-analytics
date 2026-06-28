@@ -31,7 +31,6 @@ class TaxiTrip(Base):
         DateTime(timezone=True), server_default=func.now(), onupdate=func.now()
     )
     is_deleted = Column(Boolean, default=False, nullable=False)
-    tenant_id = Column(UUID(as_uuid=True), nullable=False)
 
 
 class VehicleProfile(Base):
@@ -53,7 +52,6 @@ class VehicleProfile(Base):
         DateTime(timezone=True), server_default=func.now(), onupdate=func.now()
     )
     is_deleted = Column(Boolean, default=False, nullable=False)
-    tenant_id = Column(UUID(as_uuid=True), nullable=False)
 
 
 class DriverProfile(Base):
@@ -75,7 +73,6 @@ class DriverProfile(Base):
         DateTime(timezone=True), server_default=func.now(), onupdate=func.now()
     )
     is_deleted = Column(Boolean, default=False, nullable=False)
-    tenant_id = Column(UUID(as_uuid=True), nullable=False)
 
 
 class DispatchZone(Base):
@@ -96,7 +93,6 @@ class DispatchZone(Base):
         DateTime(timezone=True), server_default=func.now(), onupdate=func.now()
     )
     is_deleted = Column(Boolean, default=False, nullable=False)
-    tenant_id = Column(UUID(as_uuid=True), nullable=False)
 
 
 class RideRequest(Base):
@@ -116,7 +112,6 @@ class RideRequest(Base):
         DateTime(timezone=True), server_default=func.now(), onupdate=func.now()
     )
     is_deleted = Column(Boolean, default=False, nullable=False)
-    tenant_id = Column(UUID(as_uuid=True), nullable=False)
 
 
 class DispatchDemandForecast(Base):
@@ -139,7 +134,6 @@ class DispatchDemandForecast(Base):
         DateTime(timezone=True), server_default=func.now(), onupdate=func.now()
     )
     is_deleted = Column(Boolean, default=False, nullable=False)
-    tenant_id = Column(UUID(as_uuid=True), nullable=False)
 
 
 class DispatchRecommendation(Base):
@@ -165,7 +159,6 @@ class DispatchRecommendation(Base):
         DateTime(timezone=True), server_default=func.now(), onupdate=func.now()
     )
     is_deleted = Column(Boolean, default=False, nullable=False)
-    tenant_id = Column(UUID(as_uuid=True), nullable=False)
 
 
 class DriverShiftAssignment(Base):
@@ -189,7 +182,6 @@ class DriverShiftAssignment(Base):
         DateTime(timezone=True), server_default=func.now(), onupdate=func.now()
     )
     is_deleted = Column(Boolean, default=False, nullable=False)
-    tenant_id = Column(UUID(as_uuid=True), nullable=False)
 
 
 class TripSummary(Base):
@@ -211,7 +203,6 @@ class TripSummary(Base):
         DateTime(timezone=True), server_default=func.now(), onupdate=func.now()
     )
     is_deleted = Column(Boolean, default=False, nullable=False)
-    tenant_id = Column(UUID(as_uuid=True), nullable=False)
 
 
 class ZoneHotspot(Base):
@@ -234,4 +225,3 @@ class ZoneHotspot(Base):
         DateTime(timezone=True), server_default=func.now(), onupdate=func.now()
     )
     is_deleted = Column(Boolean, default=False, nullable=False)
-    tenant_id = Column(UUID(as_uuid=True), nullable=False)

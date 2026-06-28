@@ -1,15 +1,17 @@
-"""Data models module."""
+"""Data models module for vehicle dispatch analytics."""
 
 from src.models.schemas import (
-    BuildingEventSchema,
-    AddressEventSchema,
-    MeterReadingEventSchema,
+    DispatchRequestEventSchema,
+    DriverStatusEventSchema,
+    TaxiTripEventSchema,
+    VehicleStatusEventSchema,
     validate_kafka_message,
 )
 
 __all__ = [
-    "BuildingEventSchema",
-    "AddressEventSchema",
-    "MeterReadingEventSchema",
+    "TaxiTripEventSchema",
+    "VehicleStatusEventSchema",
+    "DriverStatusEventSchema",
+    "DispatchRequestEventSchema",
     "validate_kafka_message",
 ]

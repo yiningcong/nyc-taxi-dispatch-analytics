@@ -146,6 +146,6 @@ jobs:
           context: .
           file: ./docker/Dockerfile.consumer
           push: false
-          tags: energy-pipeline:${{ github.sha }}
+          tags: nyc-taxi-dispatch-analytics:${{ github.sha }}
           cache-from: type=gha
           cache-to: type=gha,mode=max
