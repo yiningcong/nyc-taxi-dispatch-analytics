@@ -67,10 +67,19 @@ class DBInterface:
             echo=False,
         )
         self.SessionLocal = sessionmaker(bind=self.engine)
+
         self.context = DBContext(self.engine, self.SessionLocal)
+        # DBContext 只管提供数据库工具。
+
         self.command_factory = CommandFactory()
+        # CommandFactory 只管根据命令类型创建对应的命令对象。
+
         self.metadata = self.context.metadata
         self._command_history: list[CommandExecutionRecord] = []
+
+        # BulkReadCommand 只管执行具体的读取逻辑（它知道自己要读哪个表、怎么过滤）。
+        # _execute_command 只管把“计时、日志、错误记录”做好，然后委托给命令对象执行。
+        # create_execution_context: 返回 ExecutionContext(db_context=...)
 
     def create_execution_context(self) -> ExecutionContext:
         """Create an execution context for command execution.
@@ -143,6 +152,22 @@ class DBInterface:
                 },
             )
             raise
+
+    # _execute_command 被调用
+    #     │
+    #     ▼
+    # ① self.create_execution_context()
+    #     │  → 返回一个 ExecutionContext 盒子（里面装着 DBContext）
+    #     │
+    #     ▼
+    # ② command_factory.create_command(
+    #         command_type,       ← 指定要什么类型的工人
+    #         ① 返回的盒子         ← 把盒子塞给工人
+    #     )
+    #     │  → 返回一个具体的命令对象（比如 BulkReadCommand）
+    #     │
+    #     ▼
+    # ③ command.execute()        ← 工人打开盒子，拿出工具干活
 
     def get_command_history(self) -> list[CommandExecutionRecord]:
         """Retrieve the execution history of all commands.

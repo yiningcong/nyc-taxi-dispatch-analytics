@@ -7,6 +7,6 @@ from .context import DBContext
 
 @dataclass(frozen=True)
 class ExecutionContext:
-    """Execution context container, similar to BMCL orchestration style."""
+    """Execution context container"""
 
     db_context: DBContext
