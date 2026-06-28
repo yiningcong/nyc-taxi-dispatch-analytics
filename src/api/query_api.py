@@ -24,7 +24,7 @@ def get_db_interface() -> DBInterface:
 @app.get("/health")
 async def health():
     """Health check endpoint."""
-    return {"status": "healthy", "service": "vehicle-dispatch-api"}
+    return {"status": "healthy", "service": "nyc-taxi-dispatch-analytics-api"}
 
 
 @app.get("/trips")
