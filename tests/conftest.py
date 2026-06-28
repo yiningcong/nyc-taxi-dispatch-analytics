@@ -1,4 +1,4 @@
-"""Pytest configuration and fixtures for energy-pipeline."""
+"""Pytest configuration and fixtures for nyc-taxi-dispatch-analytics."""
 
 import pytest
 import os
@@ -14,17 +14,20 @@ PROJECT_ROOT = Path(__file__).resolve().parents[1]
 # 2. Python's system folders
 # Path(__file__): current folder,
 # resolve(): make the path absolute,
-# .parents[1]: go up 2 levels, or current.grandparent, "/energy-data-pipeline/"
-# .parents[0]: go up 1 levels, or current.parent, "/energy-data-pipeline/tests"
+# .parents[1]: go up 2 levels, or current.grandparent, "/nyc-taxi-dispatch-analytics/"
+# .parents[0]: go up 1 levels, or current.parent, "/nyc-taxi-dispatch-analytics/tests"
 if str(PROJECT_ROOT) not in sys.path:
     sys.path.insert(0, str(PROJECT_ROOT))
 # If not, add it to the BEGINNING of the search path
-# Now python knows to look at the "/energy-data-pipeline/" when doing importing
+# Now python knows to look at the "/nyc-taxi-dispatch-analytics/" when doing importing
+
+# Import NYC taxi fixtures for all tests
+pytest_plugins = ["tests.fixtures.nyc_taxi_fixtures"]
 
 # Test database URL
 TEST_DATABASE_URL = os.getenv(
     "TEST_DATABASE_URL",
-    "postgresql://postgres:password@localhost:5433/energy_pipeline_test",
+    "postgresql://postgres:password@localhost:5433/dispatch_analytics_test",
 )
 
 
@@ -41,35 +44,31 @@ def test_db_interface(test_engine):
     """Create DBInterface with fresh schema for each test.
 
     - Drops and recreates the ingestion schema
-    - Creates fresh tables
-    - Clean up after test
+    - Applies bootstrap migration SQL (creates raw_taxi_trips etc.)
+    - Yields a DBInterface connected to the test database
+    - Cleans up after test
     """
-    # Drop schema if exists
+    migration_path = (
+        PROJECT_ROOT / "migrations" / "20260623103000_dispatch_demo_schema.sql"
+    )
+    schema_sql = migration_path.read_text()
+
     with test_engine.connect() as conn:
         conn.execute(text("DROP SCHEMA IF EXISTS ingestion CASCADE"))
+        conn.execute(text("DROP SCHEMA IF EXISTS dispatch CASCADE"))
+        conn.execute(text(schema_sql))
         conn.commit()
 
-    # Initialize schema
-    with open("scripts/001_initial_schema.sql") as f:
-        schema_sql = f.read()
-        with test_engine.connect() as conn:
-            conn.execute(text(schema_sql))
-            conn.commit()
-
-    # Create interface
     from src.db_interface.interface import DBInterface
 
     db = DBInterface(TEST_DATABASE_URL)
-
     yield db
-
-    # Cleanup
     db.close()
 
 
 @pytest.fixture
 def sample_building_payload():
-    """Sample building.created Kafka message."""
+    """Sample building.created Kafka message (kept for legacy tests)."""
     return {
         "event_type": "building.created",
         "building_id": "BLDG-TEST-001",
@@ -80,53 +79,55 @@ def sample_building_payload():
 
 
 @pytest.fixture
-def sample_address_payload():
-    """Sample address.created Kafka message."""
+def sample_trip_payload():
+    """Minimal valid taxi.trip.created Kafka message."""
     return {
-        "event_type": "address.created",
-        "address_id": "ADDR-TEST-001",
-        "building_id": "BLDG-TEST-001",
-        "street": "123 Main Street",
-        "city": "New York",
-        "postal_code": "10001",
-        "country": "USA",
-        "created_at": "2026-05-18T10:00:00Z",
+        "event_type": "taxi.trip.created",
+        "trip_id": "test-trip-001",
+        "vehicle_id": "veh-001",
+        "driver_id": "drv-001",
+        "pickup_zone": "Manhattan",
+        "dropoff_zone": "Brooklyn",
+        "pickup_datetime": "2026-06-01T10:00:00+00:00",
+        "dropoff_datetime": "2026-06-01T10:30:00+00:00",
+        "passenger_count": 2,
+        "trip_distance_miles": 5.2,
+        "fare_amount": 18.50,
+        "tip_amount": 3.70,
     }
 
 
 @pytest.fixture
-def sample_meter_payload():
-    """Sample meter.reading Kafka message."""
+def sample_vehicle_payload():
+    """Minimal valid vehicle.status Kafka message."""
     return {
-        "event_type": "meter.reading",
-        "meter_id": "MTR-TEST-001",
-        "building_id": "BLDG-TEST-001",
-        "reading_date": "2026-05-18T10:00:00Z",
-        "consumption_kwh": 1500.50,
-        "unit": "kWh",
-        "created_at": "2026-05-18T10:00:00Z",
+        "event_type": "vehicle.status",
+        "vehicle_id": "veh-001",
+        "status": "available",
+        "current_zone": "Manhattan",
+        "available_at": "2026-06-01T09:55:00+00:00",
     }
 
 
 @pytest.fixture
-def sample_building_schema_obj(sample_building_payload):
-    """Create validated BuildingEventSchema instance."""
-    from src.models.schemas import BuildingEventSchema
-
-    return BuildingEventSchema(**sample_building_payload)
-
-
-@pytest.fixture
-def sample_address_schema_obj(sample_address_payload):
-    """Create validated AddressEventSchema instance."""
-    from src.models.schemas import AddressEventSchema
-
-    return AddressEventSchema(**sample_address_payload)
+def sample_driver_payload():
+    """Minimal valid driver.status Kafka message."""
+    return {
+        "event_type": "driver.status",
+        "driver_id": "drv-001",
+        "status": "active",
+        "current_zone": "Manhattan",
+    }
 
 
 @pytest.fixture
-def sample_meter_schema_obj(sample_meter_payload):
-    """Create validated MeterReadingEventSchema instance."""
-    from src.models.schemas import MeterReadingEventSchema
-
-    return MeterReadingEventSchema(**sample_meter_payload)
+def sample_dispatch_payload():
+    """Minimal valid dispatch.requested Kafka message."""
+    return {
+        "event_type": "dispatch.requested",
+        "request_id": "req-001",
+        "request_zone": "Manhattan",
+        "request_time": "2026-06-01T10:01:00+00:00",
+        "expected_passenger_count": 2,
+        "urgency_score": 0.85,
+    }
