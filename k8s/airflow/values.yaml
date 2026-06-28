@@ -29,3 +29,14 @@ airflow:
     AIRFLOW__CORE__LOAD_EXAMPLES: "False"
     AIRFLOW__CORE__DAGS_ARE_PAUSED_AT_CREATION: "False"
     AIRFLOW__CORE__MAX_ACTIVE_RUNS_PER_DAG: "5"
+  extraEnv:
+    - name: AIRFLOW_K8S_IN_CLUSTER
+      value: "true"
+    - name: AIRFLOW_K8S_NAMESPACE
+      value: "nyc-taxi-dispatch-analytics"
+    - name: AIRFLOW_PIPELINE_IMAGE
+      value: "nyc-taxi-dispatch-analytics:latest"
+    - name: AIRFLOW_PIPELINE_IMAGE_PULL_POLICY
+      value: "IfNotPresent"
+    - name: WORKFLOW2_DEFAULT_TENANT_ID
+      value: "00000000-0000-0000-0000-000000000001"

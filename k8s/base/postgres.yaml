@@ -2,7 +2,7 @@ apiVersion: v1
 kind: Service
 metadata:
   name: postgres
-  namespace: energy-pipeline
+  namespace: nyc-taxi-dispatch-analytics
 spec:
   ports:
     - port: 5432
@@ -14,7 +14,7 @@ apiVersion: apps/v1
 kind: StatefulSet
 metadata:
   name: postgres
-  namespace: energy-pipeline
+  namespace: nyc-taxi-dispatch-analytics
 spec:
   serviceName: postgres
   replicas: 1
@@ -35,17 +35,17 @@ spec:
             - name: POSTGRES_DB
               valueFrom:
                 configMapKeyRef:
-                  name: energy-pipeline-config
+                  name: nyc-taxi-dispatch-analytics-config
                   key: DB_NAME
             - name: POSTGRES_USER
               valueFrom:
                 secretKeyRef:
-                  name: energy-pipeline-secrets
+                  name: nyc-taxi-dispatch-analytics-secrets
                   key: DB_USERNAME
             - name: POSTGRES_PASSWORD
               valueFrom:
                 secretKeyRef:
-                  name: energy-pipeline-secrets
+                  name: nyc-taxi-dispatch-analytics-secrets
                   key: DB_PASSWORD
           volumeMounts:
             - name: data
