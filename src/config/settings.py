@@ -32,7 +32,7 @@ class KafkaConfig(BaseModel):
     """Kafka connection configuration with validation."""
 
     bootstrap_servers: str = "127.0.0.1:9092"
-    consumer_group: str = "vehicle-dispatch-consumer"
+    consumer_group: str = "nyc-taxi-dispatch-analytics-consumer"
     topics: str = "taxi.trip,vehicle.status,driver.status,dispatch.requested"
 
     @computed_field
@@ -54,7 +54,7 @@ class Settings(BaseSettings):
     )
 
     # Application
-    app_name: str = "vehicle-dispatch-strategies"
+    app_name: str = "nyc-taxi-dispatch-analytics"
     environment: EnvironmentEnum = EnvironmentEnum.LOCAL
     log_level: LogLevelEnum = LogLevelEnum.INFO
 
@@ -68,7 +68,7 @@ class Settings(BaseSettings):
 
     # Kafka
     kafka_bootstrap_servers: str = "127.0.0.1:9092"
-    kafka_consumer_group: str = "vehicle-dispatch-consumer"
+    kafka_consumer_group: str = "nyc-taxi-dispatch-analytics-consumer"
     kafka_topics: str = "taxi.trip,vehicle.status,driver.status,dispatch.requested"
 
     @computed_field

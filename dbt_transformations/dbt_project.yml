@@ -31,9 +31,10 @@ models:
 
 # Vars for configuration
 vars:
-  'calculations_schema': 'ingestion'
-  'analytics_schema': 'analytics'
-  'last_projected_year': 2030
+  'database_name': 'dispatch_analytics_db'
+  'ingestion_schema': 'ingestion'
+  'preprocessed_schema': 'preprocessed'
+  'dispatch_schema': 'dispatch'
   'soft_delete_flag': 'is_deleted'
 
 # Test configs

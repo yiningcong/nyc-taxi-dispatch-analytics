@@ -1,4 +1,4 @@
-"""Kafka consumer service for energy-pipeline.
+"""Kafka consumer service for vehicle dispatch analytics.
 
 Listens to Kafka topics and routes messages to handlers.
 Includes error handling, graceful shutdown, and health checks.
@@ -86,18 +86,25 @@ class KafkaConsumerService:
             if msg is None:
                 continue
 
-            if msg.error():
-                if msg.error().code() == KafkaError._PARTITION_EOF:
+            kafka_error = msg.error()
+            if kafka_error is not None:
+                if kafka_error.code() == KafkaError._PARTITION_EOF:
                     # Expected behavior - end of partition
                     continue
                 else:
-                    logger.error(f"Kafka error: {msg.error()}")
+                    logger.error(f"Kafka error: {kafka_error}")
                     self.error_count += 1
                     continue
 
             try:
                 # Parse message
-                payload = json.loads(msg.value().decode("utf-8"))
+                value = msg.value()
+                if value is None:
+                    logger.error("Received Kafka message with empty payload")
+                    self.error_count += 1
+                    continue
+
+                payload = json.loads(value.decode("utf-8"))
                 event_type = payload.get("event_type")
 
                 # Route and handle

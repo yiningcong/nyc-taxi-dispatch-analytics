@@ -1,4 +1,4 @@
-"""Error handling and retry logic for energy-pipeline."""
+"""Error handling and retry logic for dispatch analytics pipelines."""
 
 import time
 from typing import Callable, Any, Optional

@@ -1,4 +1,4 @@
-"""Prometheus metrics for energy-pipeline monitoring."""
+"""Prometheus metrics for vehicle dispatch monitoring."""
 
 from prometheus_client import Counter, Histogram, Gauge
 import time
@@ -63,8 +63,8 @@ def track_message_processing(event_type: str):
         event_type: Type of event being processed
 
     Usage:
-        @track_message_processing("building.created")
-        def handle_building_created(message, db_interface):
+        @track_message_processing("dispatch.requested")
+        def handle_dispatch_requested(message, db_interface):
             pass
     """
 
@@ -133,8 +133,8 @@ def track_database_operation(operation: str, table: str):
         table: Table name being accessed
 
     Usage:
-        @track_database_operation("insert", "raw_buildings")
-        def insert_building(self, ...):
+        @track_database_operation("insert", "ride_requests")
+        def insert_dispatch_request(self, ...):
             pass
     """
 
@@ -200,10 +200,11 @@ class MetricsServer:
             from prometheus_client import generate_latest, CONTENT_TYPE_LATEST
             from fastapi.responses import Response
 
-            app = FastAPI(title="Energy Pipeline Metrics")
+            app = FastAPI(title="Dispatch Analytics Metrics")
 
             @app.get("/metrics")
             async def metrics():
+                """Return Prometheus metrics."""
                 return Response(
                     content=generate_latest(),
                     media_type=CONTENT_TYPE_LATEST,
@@ -211,6 +212,7 @@ class MetricsServer:
 
             @app.get("/health")
             async def health():
+                """Return health status."""
                 return {"status": "healthy"}
 
             return app
