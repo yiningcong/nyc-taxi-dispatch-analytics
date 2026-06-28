@@ -2,7 +2,7 @@ apiVersion: batch/v1
 kind: Job
 metadata:
   name: kafka-topic-bootstrap
-  namespace: energy-pipeline
+  namespace: nyc-taxi-dispatch-analytics
 spec:
   backoffLimit: 3
   template:
@@ -14,7 +14,8 @@ spec:
           command: ["/bin/sh", "-c"]
           args:
             - >-
-              kafka-topics --bootstrap-server kafka:9092 --create --if-not-exists --topic building.events --replication-factor 1 --partitions 1 &&
-              kafka-topics --bootstrap-server kafka:9092 --create --if-not-exists --topic address.events --replication-factor 1 --partitions 1 &&
-              kafka-topics --bootstrap-server kafka:9092 --create --if-not-exists --topic meter.events --replication-factor 1 --partitions 1 &&
+              kafka-topics --bootstrap-server kafka:9092 --create --if-not-exists --topic taxi.trip --replication-factor 1 --partitions 1 &&
+              kafka-topics --bootstrap-server kafka:9092 --create --if-not-exists --topic vehicle.status --replication-factor 1 --partitions 1 &&
+              kafka-topics --bootstrap-server kafka:9092 --create --if-not-exists --topic driver.status --replication-factor 1 --partitions 1 &&
+              kafka-topics --bootstrap-server kafka:9092 --create --if-not-exists --topic dispatch.requested --replication-factor 1 --partitions 1 &&
               echo "Kafka topics created"
