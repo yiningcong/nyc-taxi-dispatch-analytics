@@ -1,0 +1,12 @@
+{
+	"version": "2.0.0",
+	"tasks": [
+		{
+			"label": "Generate dispatch analytics DAGs",
+			"type": "shell",
+			"command": "echo 'Planning dispatch DAG replacement...'",
+			"isBackground": false,
+			"group": "build"
+		}
+	]
+}
