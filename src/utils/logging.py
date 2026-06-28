@@ -1,4 +1,4 @@
-"""Structured logging configuration for energy-pipeline."""
+"""Structured logging configuration for vehicle dispatch strategies."""
 
 import logging
 import json
@@ -35,7 +35,7 @@ def setup_logging():
     Returns:
         logging.Logger: Configured logger instance.
     """
-    logger = logging.getLogger("energy_pipeline")
+    logger = logging.getLogger("vehicle_dispatch")
     # Set minimum severity level(DEBUG, INFO, WARNING, ERROR)
     # Example: if set to INFO, DEBUG logs will be ignored
     logger.setLevel(settings.log_level.value)
@@ -51,7 +51,7 @@ def setup_logging():
     logger.addHandler(console_handler)
 
     logger.info(
-        f"Logging initialized | Environment: {settings.environment.value} | Level: {settings.log_level.value}",
+        f"Logging initialized | App: {settings.app_name} | Environment: {settings.environment.value} | Level: {settings.log_level.value}",
         extra={"extra_fields": {"component": "logging"}},
     )
 

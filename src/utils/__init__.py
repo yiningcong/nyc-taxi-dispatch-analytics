@@ -1,4 +1,4 @@
-"""Utility modules for the energy-data-pipeline."""
+"""Utility modules for the dispatch analytics pipeline."""
 
 from .logging import logger, setup_logging
 from .errors import RetryConfig, retry_with_backoff

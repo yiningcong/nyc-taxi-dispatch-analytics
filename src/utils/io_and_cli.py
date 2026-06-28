@@ -9,7 +9,6 @@ This module provides the @run_with_io decorator that enables flexible invocation
 import argparse
 import sys
 from typing import Callable, Dict, Optional
-from uuid import UUID
 import pandas as pd
 from functools import wraps
 
@@ -28,7 +27,7 @@ class RunWithIOConfig:
 
         Args:
             input_table_mapping: Dict mapping parameter names to table/entity names
-            Example: {"buildings_df": "RawBuilding", "meters_df": "RawMeterReading"}
+            Example: {"trips_df": "TaxiTrip", "vehicles_df": "VehicleProfile"}
             output_table_name: Table name to write results to
         """
         self.input_table_mapping = input_table_mapping
@@ -46,24 +45,24 @@ def run_with_io(
     2. Direct Mode: Accepts DataFrames directly (testing)
     3. CLI Mode: Parses command-line arguments for execution
 
-    Args:
-        input_table_mapping: Maps parameter names to entity/table names
-        Example: {"buildings_df": "RawBuilding"}
+        Args:
+            input_table_mapping: Maps parameter names to entity/table names
+            Example: {"trips_df": "TaxiTrip"}
         output_table_name: Entity/table name for output
 
     Usage:
         @run_with_io(
-            input_table_mapping={"buildings_df": "RawBuilding", "meters_df": "RawMeterReading"},
-            output_table_name="EnergyAuditResults"
+            input_table_mapping={"trips_df": "TaxiTrip", "vehicles_df": "VehicleProfile"},
+            output_table_name="DispatchRecommendation"
         )
-        def my_pipeline(buildings_df: pd.DataFrame, meters_df: pd.DataFrame, tenant_id: UUID, **params) -> pd.DataFrame:
+        def my_pipeline(trips_df: pd.DataFrame, vehicles_df: pd.DataFrame, **params) -> pd.DataFrame:
             # Implementation
             return result_df
 
         # Invocation modes:
-        # 1. Database mode: result = my_pipeline(tenant_id=uuid, write_output=True)
-        # 2. Direct mode: result = my_pipeline(buildings_df=df1, meters_df=df2, tenant_id=uuid)
-        # 3. CLI mode: python -m module --tenant-id UUID --write-output
+        # 1. Database mode: result = my_pipeline(db_interface=db, write_output=True)
+        # 2. Direct mode: result = my_pipeline(trips_df=df1, vehicles_df=df2)
+        # 3. CLI mode: python -m module --write-output
     """
     config = RunWithIOConfig(input_table_mapping, output_table_name)
 
@@ -77,7 +76,6 @@ def run_with_io(
                 key in kwargs for key in config.input_table_mapping.keys()
             )
             has_db_interface = "db_interface" in kwargs
-            has_tenant_id = "tenant_id" in kwargs
 
             # Mode 1: Direct DataFrame mode (testing)
             if has_dataframe_inputs:
@@ -86,23 +84,17 @@ def run_with_io(
                 return result
 
             # Mode 2: Database I/O mode
-            elif has_db_interface and has_tenant_id:
+            elif has_db_interface:
                 db_interface = kwargs.pop("db_interface")
-                tenant_id = kwargs.get("tenant_id")
                 write_output = kwargs.pop("write_output", False)
 
-                logger.info(
-                    f"Running {func.__name__} in DATABASE I/O mode",
-                    extra={"extra_fields": {"tenant_id": str(tenant_id)}},
-                )
+                logger.info(f"Running {func.__name__} in DATABASE I/O mode")
 
                 # Load input tables
                 loaded_data = {}
                 for param_name, table_name in config.input_table_mapping.items():
                     try:
-                        df = db_interface.bulk_read(
-                            entity_name=table_name, tenant_id=tenant_id
-                        )
+                        df = db_interface.bulk_read(entity_name=table_name)
                         loaded_data[param_name] = df
                         logger.info(
                             f"Loaded {len(df)} records from {table_name}",
@@ -124,7 +116,6 @@ def run_with_io(
                         db_interface.bulk_write(
                             entity_name=config.output_table_name,
                             df=result,
-                            tenant_id=tenant_id,
                         )
                         logger.info(
                             f"Wrote {len(result)} records to {config.output_table_name}",
@@ -146,10 +137,10 @@ def run_with_io(
 
             else:
                 logger.error(
-                    "Invalid invocation: must provide either DataFrames or db_interface+tenant_id"
+                    "Invalid invocation: must provide either DataFrames or db_interface"
                 )
                 raise ValueError(
-                    "Must provide either direct DataFrames or (db_interface, tenant_id, write_output)"
+                    "Must provide either direct DataFrames or (db_interface, write_output)"
                 )
 
         return wrapper
@@ -161,7 +152,6 @@ def run_script_from_cli(func: Callable):
     """Execute a @run_with_io decorated function from CLI with argument parsing.
 
     Parses standard arguments:
-    - --tenant-id: UUID of tenant to process
     - --write-output: Flag to write results to database
     - --params: Key=value pairs for additional parameters
 
@@ -169,21 +159,14 @@ def run_script_from_cli(func: Callable):
         if __name__ == "__main__":
             run_script_from_cli(my_pipeline_function)
 
-    Then run:
-        python -m src.batch_analytics.energy_audit \\
-            --tenant-id 12345678-1234-5678-1234-567812345678 \\
+        Then run:
+        python -m src.batch_analytics.demand_heatmap \\
             --write-output \\
-            --params building_type=office energy_type=electricity
+            --params zone=midtown strategy=surge_balancing
     """
 
     def parse_args():
         parser = argparse.ArgumentParser(description=f"Run {func.__name__} pipeline")
-        parser.add_argument(
-            "--tenant-id",
-            type=str,
-            required=True,
-            help="Tenant UUID to process",
-        )
         parser.add_argument(
             "--write-output",
             action="store_true",
@@ -207,9 +190,6 @@ def run_script_from_cli(func: Callable):
         # Import here to avoid circular imports
         from src.db_interface.interface import DBInterface
 
-        # Parse tenant ID
-        tenant_id = UUID(args.tenant_id)
-
         # Parse additional parameters
         params = {}
         if args.params:
@@ -225,15 +205,11 @@ def run_script_from_cli(func: Callable):
             logger.error("Cannot connect to database")
             sys.exit(1)
 
-        logger.info(
-            f"Starting CLI execution of {func.__name__}",
-            extra={"extra_fields": {"tenant_id": str(tenant_id)}},
-        )
+        logger.info(f"Starting CLI execution of {func.__name__}")
 
         # Execute with database I/O
         result = func(
             db_interface=db_interface,
-            tenant_id=tenant_id,
             write_output=args.write_output,
             **params,
         )
