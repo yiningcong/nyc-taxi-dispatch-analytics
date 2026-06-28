@@ -5,8 +5,7 @@ using thread pools.
 """
 
 from concurrent.futures import ThreadPoolExecutor, as_completed
-from typing import Dict, Tuple
-from uuid import UUID
+from typing import Dict, Optional, Tuple
 import pandas as pd
 
 from src.db_interface.interface import DBInterface
@@ -20,30 +19,27 @@ class BulkDataLoader:
     by loading data concurrently before processing.
 
     Usage:
-        loader = BulkDataLoader(db_interface, tenant_id, max_workers=5)
+        loader = BulkDataLoader(db_interface, max_workers=5)
         data = loader.load_tables({
-            "buildings": "RawBuilding",
-            "addresses": "RawAddress",
-            "meters": "RawMeterReading",
+            "trips": "TaxiTrip",
+            "vehicles": "VehicleProfile",
+            "requests": "RideRequest",
         })
-        # data = {"buildings": df, "addresses": df, "meters": df}
+        # data = {"trips": df, "vehicles": df, "requests": df}
     """
 
     def __init__(
         self,
         db_interface: DBInterface,
-        tenant_id: UUID,
         max_workers: int = 5,
     ):
         """Initialize bulk loader.
 
         Args:
             db_interface: Database interface instance
-            tenant_id: Tenant UUID to filter by
             max_workers: Number of concurrent threads (default 5)
         """
         self.db_interface = db_interface
-        self.tenant_id = tenant_id
         self.max_workers = max_workers
 
     def load_tables(
@@ -54,19 +50,19 @@ class BulkDataLoader:
 
         Args:
             table_mapping: Dict of {output_key: entity_name}
-            Example: {"buildings": "RawBuilding", "meters": "RawMeterReading"}
+            Example: {"trips": "TaxiTrip", "requests": "RideRequest"}
 
         Returns:
             Dict of {output_key: DataFrame} with loaded data
 
         Example:
-            >>> loader = BulkDataLoader(db, tenant_id)
+            >>> loader = BulkDataLoader(db)
             >>> data = loader.load_tables({
-            ...     "buildings": "RawBuilding",
-            ...     "addresses": "RawAddress",
-            ...     "meters": "RawMeterReading",
+            ...     "trips": "TaxiTrip",
+            ...     "vehicles": "VehicleProfile",
+            ...     "requests": "RideRequest",
             ... })
-            >>> buildings_df = data["buildings"]
+            >>> trips_df = data["trips"]
         """
         results = {}
         futures = {}
@@ -130,7 +126,6 @@ class BulkDataLoader:
         try:
             df = self.db_interface.bulk_read(
                 entity_name=entity_name,
-                tenant_id=self.tenant_id,
             )
             return df
         except Exception as e:
@@ -147,21 +142,19 @@ class BulkDataWriter:
     Handles bulk inserts/updates with proper error handling and logging.
     """
 
-    def __init__(self, db_interface: DBInterface, tenant_id: UUID):
+    def __init__(self, db_interface: DBInterface):
         """Initialize bulk writer.
 
         Args:
             db_interface: Database interface instance
-            tenant_id: Tenant UUID for filtering
         """
         self.db_interface = db_interface
-        self.tenant_id = tenant_id
 
     def write_table(
         self,
         df: pd.DataFrame,
         entity_name: str,
-        description: str = None,
+        description: Optional[str] = None,
     ) -> int:
         """Write DataFrame to database.
 
@@ -184,7 +177,6 @@ class BulkDataWriter:
             self.db_interface.bulk_write(
                 entity_name=entity_name,
                 df=df,
-                tenant_id=self.tenant_id,
             )
             record_count = len(df)
             desc = description or entity_name
@@ -213,7 +205,7 @@ class BulkDataWriter:
 
         Args:
             tables: Dict of {entity_name: (df, description)}
-                   Example: {"EnergyAuditResults": (df, "Energy audits")}
+                   Example: {"DispatchDemandForecast": (df, "Imbalance alerts")}
 
         Returns:
             Dict of {entity_name: record_count}
