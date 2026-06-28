@@ -1,125 +1,163 @@
-"""Kafka event routing and handler orchestration."""
+"""Kafka event routing and handler orchestration for dispatch analytics."""
 
+import pandas as pd
 from pydantic import ValidationError
+
+from src.db_interface import DBInterface
 from src.models.schemas import (
-    BuildingEventSchema,
-    AddressEventSchema,
-    MeterReadingEventSchema,
+    DispatchRequestEventSchema,
+    DriverStatusEventSchema,
+    TaxiTripEventSchema,
+    VehicleStatusEventSchema,
     validate_kafka_message,
 )
 from src.utils.logging import logger
-from src.db_interface import DBInterface
 
 
-# Handler function signatures
-def handle_building_created(
-    message: BuildingEventSchema, db_interface: DBInterface
+def handle_taxi_trip_created(
+    message: TaxiTripEventSchema, db_interface: DBInterface
 ) -> bool:
+    """Handle taxi.trip.created event by writing to TaxiTrip table."""
     try:
-        record_id = db_interface.insert_building(
-            building_id=message.building_id,
-            name=message.name,
-            building_type=message.building_type,
+        db_interface.bulk_write(
+            "TaxiTrip",
+            pd.DataFrame(
+                [
+                    {
+                        "trip_id": message.trip_id,
+                        "vehicle_id": message.vehicle_id,
+                        "driver_id": message.driver_id,
+                        "pickup_zone": message.pickup_zone,
+                        "dropoff_zone": message.dropoff_zone,
+                        "pickup_datetime": message.pickup_datetime,
+                        "dropoff_datetime": message.dropoff_datetime,
+                        "passenger_count": message.passenger_count,
+                        "trip_distance_miles": message.trip_distance_miles,
+                        "fare_amount": message.fare_amount,
+                        "tip_amount": message.tip_amount,
+                    }
+                ]
+            ),
         )
-        # Verify insertion
-        is_verified = db_interface.verify_record_exists(
-            "ingestion", "raw_buildings", record_id
-        )
-        if not is_verified:
-            raise Exception(f"Failed to verify building insertion: {record_id}")
-
         logger.info(
-            "Building processed successfully",
+            "Taxi trip processed successfully",
             extra={
                 "extra_fields": {
-                    "event_type": "building.created",
-                    "building_id": message.building_id,
+                    "event_type": "taxi.trip.created",
+                    "trip_id": message.trip_id,
                 }
             },
         )
         return True
-
-    except Exception as e:
-        logger.error(f"Error handling building.created: {e}")
+    except Exception as exc:
+        logger.error(f"Error handling taxi.trip.created: {exc}")
         return False
 
 
-def handle_address_created(
-    message: AddressEventSchema, db_interface: DBInterface
+def handle_vehicle_status(
+    message: VehicleStatusEventSchema, db_interface: DBInterface
 ) -> bool:
+    """Handle vehicle.status event by writing to VehicleProfile table."""
     try:
-        record_id = db_interface.insert_address(
-            address_id=message.address_id,
-            building_id=message.building_id,
-            street=message.street,
-            city=message.city,
-            postal_code=message.postal_code,
-            country=message.country,
+        db_interface.bulk_write(
+            "VehicleProfile",
+            pd.DataFrame(
+                [
+                    {
+                        "vehicle_id": message.vehicle_id,
+                        "status": message.status,
+                        "current_zone": message.current_zone,
+                        "active_since": message.available_at,
+                    }
+                ]
+            ),
         )
-        # Verify insertion
-        is_verified = db_interface.verify_record_exists(
-            "ingestion", "raw_addresses", record_id
-        )
-        if not is_verified:
-            raise Exception(f"Failed to verify address insertion: {record_id}")
-
         logger.info(
-            "Address processed successfully",
+            "Vehicle status processed successfully",
             extra={
                 "extra_fields": {
-                    "event_type": "address.created",
-                    "address_id": message.address_id,
-                    "building_id": message.building_id,
+                    "event_type": "vehicle.status",
+                    "vehicle_id": message.vehicle_id,
                 }
             },
         )
         return True
-    except Exception as e:
-        logger.error(f"Error handling address.created:{e}")
+    except Exception as exc:
+        logger.error(f"Error handling vehicle.status: {exc}")
         return False
 
 
-def handle_meter_reading(
-    message: MeterReadingEventSchema, db_interface: DBInterface
+def handle_driver_status(
+    message: DriverStatusEventSchema, db_interface: DBInterface
 ) -> bool:
-    """Process meter.created event."""
+    """Handle driver.status event by writing to DriverProfile table."""
     try:
-        record_id = db_interface.insert_meter_reading(
-            meter_id=message.meter_id,
-            building_id=message.building_id,
-            reading_date=message.reading_date,
-            consumption_kwh=message.consumption_kwh,
-            unit=message.unit,
+        db_interface.bulk_write(
+            "DriverProfile",
+            pd.DataFrame(
+                [
+                    {
+                        "driver_id": message.driver_id,
+                        "status": message.status,
+                        "current_zone": message.current_zone,
+                    }
+                ]
+            ),
         )
-        # Verify insertion
-        is_verified = db_interface.verify_record_exists(
-            "ingestion", "raw_meter_readings", record_id
-        )
-        if not is_verified:
-            raise Exception(f"Failed to verify meter reading insertion: {record_id}")
-
         logger.info(
-            "Meter reading processed successfully",
+            "Driver status processed successfully",
             extra={
                 "extra_fields": {
-                    "event_type": "meter.reading",
-                    "meter_id": message.meter_id,
-                    "building_id": message.building_id,
-                    "consumption_kwh": message.consumption_kwh,
+                    "event_type": "driver.status",
+                    "driver_id": message.driver_id,
                 }
             },
         )
         return True
-    except Exception as e:
-        logger.error(f"Error handling meter.created:{e}")
+    except Exception as exc:
+        logger.error(f"Error handling driver.status: {exc}")
         return False
 
 
-# Event type to handler mapping
+def handle_dispatch_requested(
+    message: DispatchRequestEventSchema, db_interface: DBInterface
+) -> bool:
+    """Handle dispatch.requested event by writing to RideRequest table."""
+    try:
+        db_interface.bulk_write(
+            "RideRequest",
+            pd.DataFrame(
+                [
+                    {
+                        "request_id": message.request_id,
+                        "request_zone": message.request_zone,
+                        "request_time": message.request_time,
+                        "expected_passenger_count": message.expected_passenger_count,
+                        "urgency_score": message.urgency_score,
+                    }
+                ]
+            ),
+        )
+        logger.info(
+            "Dispatch request processed successfully",
+            extra={
+                "extra_fields": {
+                    "event_type": "dispatch.requested",
+                    "request_id": message.request_id,
+                }
+            },
+        )
+        return True
+    except Exception as exc:
+        logger.error(f"Error handling dispatch.requested: {exc}")
+        return False
+
+
 MESSAGE_HANDLERS = {
-    "building.created": (BuildingEventSchema, handle_building_created),
-    "address.created": (AddressEventSchema, handle_address_created),
-    "meter.reading": (MeterReadingEventSchema, handle_meter_reading),
+    "taxi.trip.created": (TaxiTripEventSchema, handle_taxi_trip_created),
+    "vehicle.status": (VehicleStatusEventSchema, handle_vehicle_status),
+    "driver.status": (DriverStatusEventSchema, handle_driver_status),
+    "dispatch.requested": (DispatchRequestEventSchema, handle_dispatch_requested),
 }
 
 

@@ -1,4 +1,4 @@
-"""Configuration module for energy-pipeline application."""
+"""Configuration module for the vehicle dispatch strategies application."""
 
 from src.config.settings import settings
 from src.config.enums import DBDialectEnum, EnvironmentEnum, LogLevelEnum
