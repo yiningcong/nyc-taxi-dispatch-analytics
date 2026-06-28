@@ -1,4 +1,4 @@
-energy-pipeline:
+nyc_taxi_dispatch:
   target: dev
   outputs:
     dev:

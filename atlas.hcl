@@ -37,37 +37,23 @@ variable "ssl" {
   default = "disable"
 }
 
-# SQLAlchemy introspection - reads ORM models from src/models/sqlalchemy_models.py
+# SQLAlchemy introspection - reads ingestion-only ORM models (src/models/ingestion/).
+# Atlas manages the ingestion schema only.
+# The dispatch schema (zone_hotspot, dispatch_demand_forecast, etc.) is fully dbt-managed.
 data "external_schema" "sqlalchemy" {
   program = [
     "sh", "-c",
-    "PYTHONPATH=. atlas-provider-sqlalchemy --path ./src/models/sqlalchemy_models.py --dialect postgresql"
+    "PYTHONPATH=. atlas-provider-sqlalchemy --path ./src/models/ingestion --dialect postgresql"
   ]
 }
 
 env "dev" {
   src  = data.external_schema.sqlalchemy.url
-  url  = "postgres://${var.user}:${var.password}@${var.server}:${var.port}/${var.db_name}?search_path=ingestion,dispatch&sslmode=${var.ssl}"
-  dev  = "postgres://${var.user}:${var.password}@${var.server}:${var.port}/${var.db_name}?search_path=ingestion,dispatch&sslmode=${var.ssl}"
-
-  # Exclude dbt-managed tables (preprocessed and calculations/dispatch models)
-  exclude = [
-    "prep_zone_activity",
-    "prep_zone_supply",
-    "zone_hotspot",
-    "dispatch_demand_forecast",
-    "driver_shift_assignment",
-  ]
+  url  = "postgres://${var.user}:${var.password}@${var.server}:${var.port}/${var.db_name}?search_path=ingestion&sslmode=${var.ssl}"
+  dev  = "postgres://${var.user}:${var.password}@${var.server}:${var.port}/${var.db_name}_atlas?search_path=ingestion&sslmode=${var.ssl}"
 
   migration {
     dir = "file://migrations"
-    exclude = [
-      "prep_zone_activity",
-      "prep_zone_supply",
-      "zone_hotspot",
-      "dispatch_demand_forecast",
-      "driver_shift_assignment",
-    ]
   }
 
   format {
@@ -79,49 +65,19 @@ env "dev" {
 
 env "test" {
   src  = data.external_schema.sqlalchemy.url
-  url  = "postgres://${var.user}:${var.password}@${var.server}:${var.port}/${var.db_name}_test?search_path=ingestion,dispatch&sslmode=${var.ssl}"
-  dev  = "postgres://${var.user}:${var.password}@${var.server}:${var.port}/${var.db_name}_test?search_path=ingestion,dispatch&sslmode=${var.ssl}"
-
-  exclude = [
-    "prep_zone_activity",
-    "prep_zone_supply",
-    "zone_hotspot",
-    "dispatch_demand_forecast",
-    "driver_shift_assignment",
-  ]
+  url  = "postgres://${var.user}:${var.password}@${var.server}:${var.port}/${var.db_name}_test?search_path=ingestion&sslmode=${var.ssl}"
+  dev  = "postgres://${var.user}:${var.password}@${var.server}:${var.port}/${var.db_name}_atlas?search_path=ingestion&sslmode=${var.ssl}"
 
   migration {
     dir = "file://migrations"
-    exclude = [
-      "prep_zone_activity",
-      "prep_zone_supply",
-      "zone_hotspot",
-      "dispatch_demand_forecast",
-      "driver_shift_assignment",
-    ]
   }
 }
 
 env "prod" {
   src  = data.external_schema.sqlalchemy.url
-  url  = "postgres://${var.user}:${var.password}@${var.server}:${var.port}/${var.db_name}?search_path=ingestion,dispatch&sslmode=${var.ssl}"
-
-  exclude = [
-    "prep_zone_activity",
-    "prep_zone_supply",
-    "zone_hotspot",
-    "dispatch_demand_forecast",
-    "driver_shift_assignment",
-  ]
+  url  = "postgres://${var.user}:${var.password}@${var.server}:${var.port}/${var.db_name}?search_path=ingestion&sslmode=${var.ssl}"
 
   migration {
     dir = "file://migrations"
-    exclude = [
-      "prep_zone_activity",
-      "prep_zone_supply",
-      "zone_hotspot",
-      "dispatch_demand_forecast",
-      "driver_shift_assignment",
-    ]
   }
 }

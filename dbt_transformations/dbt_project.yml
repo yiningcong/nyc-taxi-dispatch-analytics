@@ -1,33 +1,33 @@
-name: 'energy_data_pipeline'
+name: 'nyc_taxi_dispatch'
 version: '1.0.0'
 config-version: 2
 
 # This setting configures which "profile" dbt uses for this project.
-profile: 'energy-pipeline'
+profile: 'nyc_taxi_dispatch'
 
 # These configurations specify where dbt should look for different types of files.
-model-paths: ["models"]
-macro-paths: ["macros"]
-seed-paths: ["seeds"]
-test-paths: ["tests"]
-analysis-paths: ["analysis"]
-target-path: "target"
+model-paths: ['models']
+macro-paths: ['macros']
+seed-paths: ['seeds']
+test-paths: ['tests']
+analysis-paths: ['analysis']
+target-path: 'target'
 clean-targets:
-  - "target"
-  - "dbt_packages"
+  - 'target'
+  - 'dbt_packages'
 
 # Configuring models
 models:
-  energy_data_pipeline:
+  nyc_taxi_dispatch:
     staging:
-      materialized: view
-      schema: staging
-      pre-hook: "{{ log('Running staging models...', info=True) }}"
+      +materialized: view
+      +schema: staging
+      +pre-hook: "{{ log('Running staging models...', info=True) }}"
 
     marts:
-      materialized: table
-      schema: analytics
-      pre-hook: "{{ log('Running mart models...', info=True) }}"
+      +materialized: table
+      +schema: analytics
+      +pre-hook: "{{ log('Running mart models...', info=True) }}"
 
 # Vars for configuration
 vars:
@@ -38,8 +38,8 @@ vars:
 
 # Test configs
 tests:
-  energy_data_pipeline:
-    schema: tests
+  nyc_taxi_dispatch:
+    +schema: tests
 
 # Version requirements
-require-dbt-version: [">=1.5.0", "<2.0.0"]
+require-dbt-version: ['>=1.5.0', '<2.0.0']
