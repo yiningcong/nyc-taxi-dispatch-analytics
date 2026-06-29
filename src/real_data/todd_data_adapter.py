@@ -6,6 +6,7 @@ from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 import hashlib
 import random
+import re
 
 import pandas as pd
 
@@ -32,6 +33,13 @@ class EventBundle:
 def _safe_zone(value: str) -> str:
     zone = str(value).strip()
     return zone if zone else "unknown"
+
+
+def _validate_month(month: str) -> str:
+    value = month.strip()
+    if not re.match(r"^\d{4}-\d{2}$", value):
+        raise ValueError("month must be in YYYY-MM format")
+    return value
 
 
 def load_todd_sample(sample_rows: int = 60, seed: int = 7) -> pd.DataFrame:
@@ -64,6 +72,56 @@ def load_todd_sample(sample_rows: int = 60, seed: int = 7) -> pd.DataFrame:
         .sort_values(["date", "pickup_location_id"])
         .reset_index(drop=True)
     )
+
+
+def load_todd_month(
+    month: str,
+    car_type: str = "yellow",
+    max_day_zone_rows: int | None = None,
+    seed: int = 7,
+) -> pd.DataFrame:
+    """Load one month of Todd daily taxi counts and map location ids to zone names.
+
+    Args:
+        month: Month in YYYY-MM format.
+        car_type: Taxi car type in Todd dataset (e.g. yellow, green).
+        max_day_zone_rows: Optional cap on number of day/zone rows for local runs.
+        seed: Random seed used when row cap sampling is enabled.
+    """
+    valid_month = _validate_month(month)
+    month_start = pd.Timestamp(f"{valid_month}-01", tz="UTC")
+    month_end = month_start + pd.offsets.MonthBegin(1)
+
+    trip_counts_df = pd.read_csv(TRIPS_URL, compression="gzip")
+    zones_df = pd.read_csv(ZONES_URL)
+
+    normalized_zone_df = zones_df.rename(columns={"locationid": "pickup_location_id"})[
+        ["pickup_location_id", "zone"]
+    ]
+
+    merged = trip_counts_df.merge(
+        normalized_zone_df, on="pickup_location_id", how="left"
+    )
+    merged = merged.loc[merged["car_type"].str.lower() == car_type.lower(), :].copy()
+    merged["date"] = pd.to_datetime(merged["date"], errors="coerce", utc=True)
+    merged = merged.dropna(subset=["date", "pickup_location_id", "zone", "trips"])
+    merged = merged.loc[
+        (merged["date"] >= month_start) & (merged["date"] < month_end), :
+    ]
+    merged["zone"] = merged["zone"].astype(str).map(_safe_zone)
+    merged["trips"] = (
+        pd.to_numeric(merged["trips"], errors="coerce").fillna(0).astype(int)
+    )
+    merged = merged.loc[merged["trips"] > 0, :]
+
+    if (
+        max_day_zone_rows is not None
+        and max_day_zone_rows > 0
+        and len(merged) > max_day_zone_rows
+    ):
+        merged = merged.sample(n=max_day_zone_rows, random_state=seed)
+
+    return merged.sort_values(["date", "pickup_location_id"]).reset_index(drop=True)
 
 
 def build_workflow1_events(
