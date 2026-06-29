@@ -1,4 +1,4 @@
-.PHONY: help setup test lint format docker-up docker-down init-db dispatch-init-db run-consumer seed-data clean dbt-run dbt-test dbt-lint dbt-format dbt-docs api-run pre-commit-install docker-build-consumer-image k8s-apply k8s-delete k8s-port-forward-api k8s-create-secret airflow-helm-install airflow-helm-uninstall airflow-port-forward-web airflow-trigger-workflow2-full airflow-trigger-workflow2-incremental bootstrap airflow-init-local airflow-local-standalone airflow-local-api airflow-prepare-auth airflow-stop-local kafka-e2e kafka-e2e-keep-running ci-test-docker ci-test-docker-local atlas-migrate-diff atlas-migrate-apply atlas-migrate-hash
+.PHONY: help setup test lint format docker-up docker-down init-db dispatch-init-db run-consumer seed-data real-data-month clean dbt-run dbt-test dbt-lint dbt-format dbt-docs api-run pre-commit-install docker-build-consumer-image k8s-apply k8s-delete k8s-port-forward-api k8s-create-secret airflow-helm-install airflow-helm-uninstall airflow-port-forward-web airflow-trigger-workflow2-full airflow-trigger-workflow2-incremental bootstrap airflow-init-local airflow-local-standalone airflow-local-api airflow-prepare-auth airflow-stop-local kafka-e2e kafka-e2e-keep-running ci-test-docker ci-test-docker-local atlas-migrate-diff atlas-migrate-apply atlas-migrate-hash
 
 help:
 	@echo "NYC Taxi Dispatch Analytics - Available Commands"
@@ -39,6 +39,7 @@ help:
 	@echo "  make airflow-local-standalone - Run Airflow all-in-one at localhost:8080"
 	@echo "  make airflow-local-api  - Run Airflow API server at localhost:8080"
 	@echo "  make seed-data          - Generate & load test data"
+	@echo "  make real-data-month MONTH=2019-06 - Import one month Todd data and run workflows"
 	@echo "  make kafka-e2e          - Run Kafka -> Postgres -> API verification"
 	@echo "  make kafka-e2e-keep-running - Same verification but leave API + consumer up"
 	@echo "  make airflow-trigger-workflow2-full - Trigger full Workflow 2 orchestration"
@@ -127,6 +128,19 @@ seed-data:
 	@echo "Seeding dispatch test data (10 vehicles x 30 trips)..."
 	poetry run python scripts/seed_test_data.py 10 30
 	@echo "✓ Dispatch test data seeded!"
+
+real-data-month:
+	@if [ -z "$(MONTH)" ]; then \
+		echo "Usage: make real-data-month MONTH=YYYY-MM [CAR_TYPE=yellow] [MAX_DAY_ZONE_ROWS=2000] [MAX_TRIPS_PER_ROW=3]"; \
+		exit 1; \
+	fi
+	@echo "Importing one month of Todd data for $(MONTH) and running workflow 1 + workflow 2..."
+	poetry run python scripts/run_real_data_workflows.py \
+		--month $(MONTH) \
+		--car-type $${CAR_TYPE:-yellow} \
+		--max-day-zone-rows $${MAX_DAY_ZONE_ROWS:-2000} \
+		--max-trips-per-row $${MAX_TRIPS_PER_ROW:-3}
+	@echo "✓ One-month import and workflow run complete!"
 
 clean:
 	@echo "Cleaning up artifacts..."

@@ -1,4 +1,4 @@
-"""Run workflow 1 and workflow 2 using a real sample from Todd Schneider NYC taxi data."""
+"""Run workflow 1 and workflow 2 using real Todd Schneider NYC taxi data."""
 
 from __future__ import annotations
 
@@ -18,8 +18,11 @@ from src.batch_analytics.supply_demand_imbalance import (
 )
 from src.db_interface.interface import DBInterface
 from src.kafka_consumer.message_handler import route_and_handle
-from src.real_data.todd_data_adapter import build_workflow1_events, load_todd_sample
-
+from src.real_data.todd_data_adapter import (
+    build_workflow1_events,
+    load_todd_month,
+    load_todd_sample,
+)
 
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
 if str(PROJECT_ROOT) not in sys.path:
@@ -46,7 +49,25 @@ class RunSummary:
 def _parse_args() -> argparse.Namespace:
     """Parse command-line arguments."""
     parser = argparse.ArgumentParser(
-        description="Execute workflow 1 + workflow 2 with a real sample from Todd Schneider NYC taxi repo"
+        description="Execute workflow 1 + workflow 2 with Todd Schneider NYC taxi data"
+    )
+    parser.add_argument(
+        "--month",
+        type=str,
+        default=None,
+        help="Import one month from Todd daily dataset (YYYY-MM), e.g. 2019-06",
+    )
+    parser.add_argument(
+        "--car-type",
+        type=str,
+        default="yellow",
+        help="Car type from Todd dataset: yellow, green, fhv, etc.",
+    )
+    parser.add_argument(
+        "--max-day-zone-rows",
+        type=int,
+        default=None,
+        help="Optional cap for day/zone rows when --month is used",
     )
     parser.add_argument("--sample-rows", type=int, default=60)
     parser.add_argument("--max-trips-per-row", type=int, default=3)
@@ -209,7 +230,15 @@ def main() -> None:
     """Main entry point for running real data workflows."""
     args = _parse_args()
 
-    todd_sample_df = load_todd_sample(sample_rows=args.sample_rows, seed=args.seed)
+    if args.month:
+        todd_sample_df = load_todd_month(
+            month=args.month,
+            car_type=args.car_type,
+            max_day_zone_rows=args.max_day_zone_rows,
+            seed=args.seed,
+        )
+    else:
+        todd_sample_df = load_todd_sample(sample_rows=args.sample_rows, seed=args.seed)
     event_bundle = build_workflow1_events(
         todd_sample_df=todd_sample_df,
         max_trips_per_row=args.max_trips_per_row,

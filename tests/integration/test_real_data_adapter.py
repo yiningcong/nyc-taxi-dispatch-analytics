@@ -1,6 +1,10 @@
 """Integration tests for real external Todd Schneider data adapter."""
 
-from src.real_data.todd_data_adapter import build_workflow1_events, load_todd_sample
+from src.real_data.todd_data_adapter import (
+    build_workflow1_events,
+    load_todd_month,
+    load_todd_sample,
+)
 
 
 def test_load_todd_sample_returns_real_rows():
@@ -38,3 +42,17 @@ def test_build_workflow1_events_from_real_rows():
     assert first_request["event_type"] == "dispatch.requested"
     assert first_trip["pickup_zone"]
     assert first_request["request_zone"]
+
+
+def test_load_todd_month_filters_requested_month():
+    """Loads one month of Todd rows and verifies dates are within selected month."""
+    sample_df = load_todd_sample(sample_rows=1, seed=11)
+    month = sample_df["date"].dt.strftime("%Y-%m").iloc[0]
+    month_df = load_todd_month(
+        month=month, car_type="yellow", max_day_zone_rows=25, seed=11
+    )
+
+    assert not month_df.empty
+    assert len(month_df) <= 25
+    month_series = month_df["date"].dt.strftime("%Y-%m")
+    assert (month_series == month).all()
