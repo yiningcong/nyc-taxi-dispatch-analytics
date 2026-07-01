@@ -1,6 +1,6 @@
-# NYC Taxi Dispatch - BMCL Alignment Summary
+# NYC Taxi Dispatch
 
-This document summarizes how the NYC taxi dispatch repository has been structured to follow BMCL's architectural patterns and best practices.
+This document summarizes how the NYC taxi dispatch repository has been structured
 
 ## ✅ Alignment Checklist
 
@@ -8,12 +8,10 @@ This document summarizes how the NYC taxi dispatch repository has been structure
 
 - ✅ **SQLAlchemy ORM Models** → `src/models/sqlalchemy_models.py`
   - All ingestion layer tables defined as ORM models
-  - Matches BMCL's approach of defining schema in Python
 
 - ✅ **Atlas Migration Management** → `atlas.hcl` + `migrations/`
   - Atlas introspects ORM models and generates migrations
   - Version-controlled SQL migrations in `migrations/` folder
-  - Follows BMCL's exact pattern
 
 - ✅ **dbt-Managed Tables** → Excluded from Atlas
   - `atlas.hcl` has exclude lists for all dbt-managed tables
@@ -142,21 +140,6 @@ This document summarizes how the NYC taxi dispatch repository has been structure
   - dbt models include business logic comments
   - Macros are self-documenting
 
-## 📊 Comparison with BMCL
-
-| Feature | BMCL Pattern | NYC Taxi Implementation |
-|---------|--------------|------------------------|
-| ORM Framework | SQLAlchemy | ✅ SQLAlchemy (`sqlalchemy_models.py`) |
-| Migration Tool | Atlas | ✅ Atlas with SQLAlchemy provider |
-| Migration Storage | `migration/*.sql` | ✅ `migrations/*.sql` |
-| dbt Layers | 3 (staging/preprocessed/calculations) | ✅ 3 layers (staging/preprocessed/calculations) |
-| Soft Delete Pattern | `is_deleted` + macro | ✅ Same pattern |
-| Macros | apply_standard_filters, generate_surrogate_key | ✅ Same macros |
-| Database Interface | Command pattern | ✅ Command pattern (DBInterface) |
-| Testing | dbt data tests + unit tests | ✅ Same approach |
-| Config Management | Pydantic BaseSettings | ✅ Pydantic BaseSettings |
-| Makefile Targets | setup, lint, test, dbt, atlas | ✅ All targets added |
-| CI/CD Pattern | GitHub Actions + Docker | ✅ Docker E2E verification |
 
 ## 🎯 Key Architectural Decisions
 
@@ -176,11 +159,6 @@ This document summarizes how the NYC taxi dispatch repository has been structure
    - Atlas: "How do we store raw data?"
    - dbt: "How do we transform raw data?"
    - Command pattern: "How do we access data?"
-
-4. **Multi-Tenant Support** - All tables include `tenant_id`
-   - Data isolation at database level
-   - Prepared for multi-customer deployments
-   - Matches BMCL's tenant architecture
 
 ## 🚀 How to Extend
 
@@ -238,17 +216,6 @@ poetry lock                    # Update lockfile
 git add poetry.lock            # Commit lock
 ```
 
-## ✨ BMCL Best Practices Implemented
-
-1. ✅ **Infrastructure as Code** - Migrations in version control
-2. ✅ **Schema as Python** - ORM models are single source of truth
-3. ✅ **Separation of Concerns** - Clear boundaries between layers
-4. ✅ **Testability** - Dbt tests + unit tests + integration tests
-5. ✅ **Observability** - Command history tracking in DBInterface
-6. ✅ **Reproducibility** - Poetry lock + Docker Compose
-7. ✅ **Documentation** - Inline + markdown files + code comments
-8. ✅ **Governance** - Clear ownership model for tables
-
 ## 📝 Next Steps
 
 1. **Monitor Atlas migrations** - Review diffs before applying
@@ -256,9 +223,3 @@ git add poetry.lock            # Commit lock
 3. **Expand macros** - Add domain-specific macros as needed
 4. **Production deployment** - Use `atlas.hcl` prod environment
 5. **CI/CD integration** - Add GitHub Actions for automated testing
-
----
-
-**Last Updated:** 2026-06-23
-**Alignment Status:** ✅ BMCL-Compliant
-**Architecture Reference:** See `TABLE_GOVERNANCE.md` for detailed governance model

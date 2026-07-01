@@ -4,8 +4,6 @@
 
 This document describes the comprehensive test suite created for the NYC Taxi Dispatch Analytics project, covering both Workflow 1 (real-time Kafka) and Workflow 2 (batch ETL via Airflow).
 
-**Test files created: 9 files | ~3,500+ lines of test code**
-
 ---
 
 ## Directory Structure
@@ -63,7 +61,6 @@ tests/
 - `sample_driver_earnings_optimization()` - Driver shift recommendations
 
 **Utilities:**
-- `test_tenant_id` - Fixed UUID for reproducible tests
 - `base_timestamp` - Common test timestamp
 
 ---
@@ -229,7 +226,6 @@ tests/
 - ✓ Enrichment depends on preprocessing
 - ✓ Parallel execution verification
 - ✓ Dynamic task creation per tenant
-- ✓ XCom parameter passing (tenant_id)
 - ✓ Branch logic on data changes
 - ✓ Error retry configuration
 - ✓ Dry-run mode support
@@ -327,7 +323,7 @@ pytest tests/ -v --cov=src --cov-report=html
 
 ## Test Pattern: AAA (Arrange-Act-Assert)
 
-All tests follow the BMCL repo best practices:
+All tests follow the AAA pattern:
 
 ```python
 def test_example():
@@ -359,7 +355,7 @@ def test_zone_validation(zone):
 
 ## Mock Usage
 
-Minimal mocks following BMCL practices—only mock what the function actually uses:
+Minimal mocks for what the function actually uses:
 
 ```python
 def test_db_write(test_db_interface):
@@ -432,10 +428,3 @@ jobs:
 5. **Performance tests**: Add load tests for peak traffic scenarios
 
 ---
-
-## References
-
-- **BMCL Testing Best Practices**: `/Users/yiningcong_2024/bmcl-repo/BMCL_Service_Calculations_V2/.github/instructions/testing.instructions.md`
-- **BMCL Example Tests**: Monthly split, GHG, weather normalization tests
-- **Pytest Documentation**: https://docs.pytest.org/
-- **NYC Taxi Data**: https://github.com/toddwschneider/nyc-taxi-data

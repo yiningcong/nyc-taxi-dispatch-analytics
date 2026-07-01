@@ -42,7 +42,6 @@ class TaxiTrip(Base):
     vehicle_id = Column(String(255), nullable=False)
     # ... more columns
     is_deleted = Column(Boolean, default=False, nullable=False)
-    tenant_id = Column(UUID, nullable=False)
 ```
 
 **Why SQLAlchemy + Atlas?**
@@ -216,7 +215,6 @@ env "dev" {
 
        id = Column(UUID, primary_key=True, default=uuid.uuid4)
        # ... columns
-       tenant_id = Column(UUID, nullable=False)
    ```
 
 2. **Generate Migration:**
@@ -278,20 +276,6 @@ env "dev" {
 
 ---
 
-## Comparison with BMCL
-
-| Aspect | BMCL | NYC Taxi |
-|--------|------|---------|
-| **Ingestion Tables** | SQLAlchemy ORM + Atlas migrations | ✅ Same pattern |
-| **Preprocessed Tables** | dbt incremental models | ✅ Same pattern |
-| **Calculations Tables** | dbt incremental models | ✅ Same pattern |
-| **Migration Management** | Atlas with exclude list | ✅ Same pattern |
-| **Schema Definition** | Python ORM (single source of truth) | ✅ Same pattern |
-| **Testing** | dbt tests + unit tests | ✅ Same pattern |
-| **Soft Delete Pattern** | `is_deleted` boolean + macros | ✅ Same pattern |
-
----
-
 ## Common Mistakes to Avoid
 
 1. **Don't modify ingestion tables in dbt** — Atlas owns these, edits go in ORM models
@@ -325,12 +309,3 @@ nyc-taxi-dispatch-analytics/
 ├── atlas.hcl                         # ← Atlas config (excludes dbt tables)
 └── pyproject.toml
 ```
-
----
-
-## Additional Resources
-
-- **BMCL Pattern Docs**: See BMCL repo's copilot-instructions.md
-- **dbt Best Practices**: https://docs.getdbt.com/guides/best-practices
-- **Atlas Documentation**: https://atlasgo.io/docs/
-- **SQLAlchemy ORM**: https://docs.sqlalchemy.org/orm/

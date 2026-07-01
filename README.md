@@ -31,7 +31,7 @@ Kafka Events -> Ingestion (Postgres) -> Preprocessing -> Enrichment/Batch Analyt
 
 - Ingestion schema: raw trips, vehicles, drivers, ride requests
 - Dispatch schema: hotspots, forecasts, recommendations, shift assignments
-- BMCL-style orchestration: command-based DB interface + `@run_with_io` pipelines
+- orchestration pattern: command-based DB interface + `@run_with_io` pipelines
 
 ## Quick Start
 
