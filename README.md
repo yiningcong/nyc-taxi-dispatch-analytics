@@ -7,16 +7,19 @@ This project keeps the same Python, Kafka, PostgreSQL, FastAPI, Airflow, and dbt
 ## Core Business Objectives
 
 1. Demand Heatmap Analysis
+
 - Output: hourly and zonal order density heatmap
 - Table: `dispatch.zone_hotspots`
 - Purpose: identify where demand concentrates by zone and hour
 
 2. Supply-Demand Imbalance Alerts
+
 - Output: real-time imbalance index dashboard feed
 - Table: `dispatch.dispatch_demand_forecasts`
 - Purpose: detect zone-level shortages and predicted wait spikes
 
 3. Driver Earnings Optimization
+
 - Output: driver earnings potential ranking table
 - Table: `dispatch.driver_shift_assignments`
 - Purpose: rank driver-zone shift recommendations by expected earnings

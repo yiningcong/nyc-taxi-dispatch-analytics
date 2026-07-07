@@ -10,4 +10,5 @@ BEGIN
     ) THEN
         ALTER TABLE ingestion.raw_vehicles RENAME COLUMN year TO model_year;
     END IF;
-END $$;
+END;
+$$;
