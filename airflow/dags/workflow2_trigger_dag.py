@@ -1,8 +1,7 @@
-"""Workflow 2 full-tenant trigger DAG.
+"""Workflow 2 trigger DAG.
 
-1) Determine tenants (explicit param or auto-discovery)
-2) Trigger medallion preprocessing/enrichment per tenant
-3) Trigger batch analytics per tenant
+1) Trigger medallion preprocessing/enrichment
+2) Trigger batch analytics
 """
 
 from datetime import datetime, timedelta
@@ -15,11 +14,15 @@ try:
     dag = airflow_sdk.dag
     task = airflow_sdk.task
     get_current_context = airflow_sdk.get_current_context
+    EmptyOperator = import_module(
+        "airflow.providers.standard.operators.empty"
+    ).EmptyOperator
 except ImportError:
     dag = import_module("airflow.decorators").dag
     task = import_module("airflow.decorators").task
     Param = import_module("airflow.models.param").Param
     get_current_context = import_module("airflow.operators.python").get_current_context
+    EmptyOperator = import_module("airflow.operators.empty").EmptyOperator
 
 try:
     TriggerDagRunOperator = import_module(
@@ -30,12 +33,8 @@ except ImportError:
         "airflow.operators.trigger_dagrun"
     ).TriggerDagRunOperator
 
-try:
-    from util.tenant_manager import TenantManager
-except ImportError:
-    TenantManager = import_module("airflow.dags.util.tenant_manager").TenantManager
 
-DAG_ID = "workflow2-trigger-full-tenant"
+DAG_ID = "workflow2-trigger-full"
 MEDALLION_DAG_ID = "medallion_dispatch_etl_pipeline"
 BATCH_DAG_ID = "dispatch_batch_analytics"
 
@@ -55,12 +54,21 @@ def _get_params() -> dict[str, Any]:
     default_args=default_args,
     schedule="0 2 * * *",
     catchup=False,
-    tags=["workflow-2", "trigger", "full-tenant"],
+    max_active_runs=1,
+    tags=["workflow-2", "trigger"],
     params={
         "write_output": Param(True, type="boolean", description="Write outputs to DB"),
     },
 )
-def trigger_full_tenant_workflow2():
+def trigger_workflow2():
+    """Generates an Airflow execution flow that dynamically orchestrates down-stream pipeline DAGs.
+
+    This function builds a runtime configuration dictionary from DAG execution parameters,
+    triggers the two pipelines subsequently.
+    """
+    start = EmptyOperator(task_id="start")
+    end = EmptyOperator(task_id="end")
+
     @task
     def build_run_conf() -> dict:
         """Build the run configuration for the DAGs."""
@@ -88,7 +96,7 @@ def trigger_full_tenant_workflow2():
         deferrable=False,
     )
 
-    _ = cast(Any, run_conf) >> trigger_medallion >> trigger_batch
+    _ = start >> run_conf >> trigger_medallion >> trigger_batch >> end
 
 
-trigger_full_tenant_workflow2()
+trigger_workflow2()

@@ -53,9 +53,11 @@ repos:
       - id: dbt-deps
         args: ["--cmd-flags", "++project-dir", "dbt_transformations", "++profiles-dir", "dbt_transformations/profiles"]
         additional_dependencies: ["dbt-core>=1.10,<2.0", "dbt-postgres>=1.10,<2.0"]
+        language_version: python3.12
       - id: dbt-parse
         args: ["--cmd-flags", "++project-dir", "dbt_transformations", "++profiles-dir", "dbt_transformations/profiles"]
         additional_dependencies: ["dbt-core>=1.10,<2.0", "dbt-postgres>=1.10,<2.0"]
+        language_version: python3.12
 
   # Docstring coverage
   - repo: https://github.com/econchick/interrogate

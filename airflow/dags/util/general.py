@@ -15,11 +15,7 @@ from importlib import import_module
 from pathlib import Path
 from typing import Callable, Any
 
-# Import PythonOperator with proper fallback for different Airflow versions
-try:
-    from airflow.providers.standard.operators.python import PythonOperator
-except ImportError:
-    from airflow.operators.python import PythonOperator  # type: ignore
+from airflow.providers.standard.operators.python import PythonOperator
 
 ENV = os.environ.get("ENV", "dev")
 
@@ -38,7 +34,7 @@ def get_base_arguments() -> dict[str, str]:
 
 def get_pipeline_task(
     task_id: str, pipeline_module: str, pipeline_func: str
-) -> Callable[[str, bool], Any]:
+) -> Callable[[bool], Any]:
     """Create a task operator for a pipeline function.
 
     In local dev environments (ENV=dev), uses PythonOperator.
