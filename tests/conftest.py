@@ -5,6 +5,7 @@ import os
 import sys
 from pathlib import Path
 from sqlalchemy import create_engine, text
+from sqlalchemy.exc import OperationalError
 
 # Ensure imports like `from src...` work even when project isn't installed as a package.
 # To prevent error: "ModuleNotFoundError unless src is on sys.path." for "from src.db_interface.interface import DBInterface"
@@ -29,11 +30,39 @@ TEST_DATABASE_URL = os.getenv(
     "TEST_DATABASE_URL",
     "postgresql://postgres:password@localhost:5433/dispatch_analytics_test",
 )
+# Admin URL for creating the test database (connects to 'postgres' default db)
+_TEST_ADMIN_URL = "postgresql://postgres:password@localhost:5433/postgres"
+
+
+def _ensure_test_database() -> None:
+    """Create the test database if it doesn't already exist."""
+    admin_engine = create_engine(_TEST_ADMIN_URL, isolation_level="AUTOCOMMIT")
+    try:
+        with admin_engine.connect() as conn:
+            result = conn.execute(
+                text(
+                    "SELECT 1 FROM pg_database WHERE datname = 'dispatch_analytics_test'"
+                )
+            )
+            if result.fetchone() is None:
+                conn.execute(text("CREATE DATABASE dispatch_analytics_test"))
+    finally:
+        admin_engine.dispose()
 
 
 @pytest.fixture(scope="session")
 def test_engine():
-    """Create test database engine (session-scoped)."""
+    """Create test database engine (session-scoped).
+
+    Auto-creates the dispatch_analytics_test database if it does not exist.
+    """
+    try:
+        _ensure_test_database()
+    except OperationalError:
+        # PostgreSQL container may not be running; let the connection attempt
+        # surface the error naturally when we try to connect below.
+        pass
+
     engine = create_engine(TEST_DATABASE_URL)
     yield engine
     engine.dispose()

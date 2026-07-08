@@ -486,9 +486,7 @@ class TestBatchAnalyticsEdgeCases:
         # Mark some as deleted
         sample_taxi_trip_data.loc[0, "is_deleted"] = True
 
-        active_trips = sample_taxi_trip_data[
-            sample_taxi_trip_data["is_deleted"] is False
-        ]
+        active_trips = sample_taxi_trip_data[~sample_taxi_trip_data["is_deleted"]]
 
         assert len(active_trips) == len(sample_taxi_trip_data) - 1
 

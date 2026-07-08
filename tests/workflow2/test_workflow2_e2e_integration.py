@@ -143,7 +143,7 @@ class TestWorkflow2DataQualityThroughPipeline:
         trips.loc[0, "has_quality_issues"] = True
 
         # Flag should persist
-        assert trips.loc[0, "has_quality_issues"] is True
+        assert trips.loc[0, "has_quality_issues"]
 
     def test_dlq_records_stored_for_review(self, invalid_trip_data):
         """Arrange: Critical quality failures

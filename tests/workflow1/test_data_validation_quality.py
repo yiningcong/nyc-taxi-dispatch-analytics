@@ -421,7 +421,7 @@ class TestDLQRoutingAndQualityFlags:
         Assert: Records still processed but flagged
         """
         # Non-critical issues (e.g., very short distance) should log warning
-        warning_mask = sample_taxi_trip_with_nulls["is_deleted"] is True
+        warning_mask = sample_taxi_trip_with_nulls["is_deleted"]
 
         warning_records = sample_taxi_trip_with_nulls[warning_mask]
 

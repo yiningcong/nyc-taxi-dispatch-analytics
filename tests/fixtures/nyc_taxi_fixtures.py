@@ -1,4 +1,4 @@
-"""NYC Taxi test fixtures based on https://github.com/toddwschneider/nyc-taxi-data.
+"""NYC Taxi test fixtures for dispatch analytics testing.
 
 Provides realistic sample data for testing dispatch analytics pipelines:
 - Taxi trips with zones and timestamps

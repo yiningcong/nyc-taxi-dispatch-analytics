@@ -24,6 +24,16 @@ models:
       +schema: staging
       +pre-hook: "{{ log('Running staging models...', info=True) }}"
 
+    preprocessed:
+      +materialized: incremental
+      +schema: preprocessed
+      +pre-hook: "{{ log('Running preprocessed models...', info=True) }}"
+
+    calculations:
+      +materialized: incremental
+      +schema: calculations
+      +pre-hook: "{{ log('Running calculations models...', info=True) }}"
+
     marts:
       +materialized: table
       +schema: analytics
