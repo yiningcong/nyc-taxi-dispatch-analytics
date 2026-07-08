@@ -39,7 +39,9 @@ help:
 	@echo "  make airflow-local-standalone - Run Airflow all-in-one at localhost:8080"
 	@echo "  make airflow-local-api  - Run Airflow API server at localhost:8080"
 	@echo "  make seed-data          - Generate & load test data"
-	@echo "  make real-data-month MONTH=2019-06 - Import one month Todd data and run workflows"
+	@echo "  make real-data-month MONTH=2026-01 - Import one month TLC data and run workflows"
+	@echo "  make produce-tlc-data MONTH=2026-01 - Publish TLC data to Kafka topics"
+	@echo "  make ingest-tlc-month MONTH=2026-01 - Ingest TLC data directly via workflows"
 	@echo "  make kafka-e2e          - Run Kafka -> Postgres -> API verification"
 	@echo "  make kafka-e2e-keep-running - Same verification but leave API + consumer up"
 	@echo "  make airflow-trigger-workflow2-full - Trigger full Workflow 2 orchestration"
@@ -131,16 +133,43 @@ seed-data:
 
 real-data-month:
 	@if [ -z "$(MONTH)" ]; then \
-		echo "Usage: make real-data-month MONTH=YYYY-MM [CAR_TYPE=yellow] [MAX_DAY_ZONE_ROWS=2000] [MAX_TRIPS_PER_ROW=3]"; \
+		echo "Usage: make real-data-month MONTH=YYYY-MM [CAR_TYPE=yellow] [MAX_DAY_ZONE_ROWS=2000]"; \
 		exit 1; \
 	fi
-	@echo "Importing one month of Todd data for $(MONTH) and running workflow 1 + workflow 2..."
+	@echo "Importing one month of TLC data for $(MONTH) and running workflow 1 + workflow 2..."
 	poetry run python scripts/run_real_data_workflows.py \
 		--month $(MONTH) \
 		--car-type $${CAR_TYPE:-yellow} \
-		--max-day-zone-rows $${MAX_DAY_ZONE_ROWS:-2000} \
-		--max-trips-per-row $${MAX_TRIPS_PER_ROW:-3}
+		--max-day-zone-rows $${MAX_DAY_ZONE_ROWS:-2000}
 	@echo "✓ One-month import and workflow run complete!"
+
+produce-tlc-data:
+	@if [ -z "$(MONTH)" ]; then \
+		echo "Usage: make produce-tlc-data MONTH=YYYY-MM [MAX_ROWS=10000] [CAR_TYPE=yellow]"; \
+		echo "Example: make produce-tlc-data MONTH=2026-01 MAX_ROWS=5000"; \
+		exit 1; \
+	fi
+	@echo "Publishing TLC trip data for $(MONTH) to Kafka topics..."
+	poetry run python scripts/kafka/produce_tlc_data.py \
+		--month $(MONTH) \
+		--car-type $${CAR_TYPE:-yellow} \
+		--max-rows $${MAX_ROWS:-} \
+		--bootstrap-servers 127.0.0.1:9092
+	@echo "✓ TLC data published to Kafka!"
+
+ingest-tlc-month:
+	@if [ -z "$(MONTH)" ]; then \
+		echo "Usage: make ingest-tlc-month MONTH=YYYY-MM [MAX_ROWS=10000] [CAR_TYPE=yellow]"; \
+		echo "Example: make ingest-tlc-month MONTH=2026-01 MAX_ROWS=5000"; \
+		exit 1; \
+	fi
+	@echo "Ingesting TLC data for $(MONTH) via workflows (direct DB path)..."
+	poetry run python scripts/run_real_data_workflows.py \
+		--source tlc \
+		--month $(MONTH) \
+		--car-type $${CAR_TYPE:-yellow} \
+		--max-day-zone-rows $${MAX_ROWS:-}
+	@echo "✓ TLC month ingested and workflows complete!"
 
 clean:
 	@echo "Cleaning up artifacts..."

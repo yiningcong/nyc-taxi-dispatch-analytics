@@ -294,7 +294,7 @@ class TestPreprocessingRetention:
         trips = sample_taxi_trip_data.copy()
         trips.loc[0, "is_deleted"] = True
 
-        active_trips = trips[trips["is_deleted"] is False]
+        active_trips = trips[~trips["is_deleted"]]
 
         assert len(active_trips) == len(trips) - 1
 
