@@ -5,9 +5,9 @@ converts real trip records into Kafka-compatible event payloads, then
 runs the full batch analytics pipeline.
 
 Usage:
-  python scripts/run_real_data_workflows.py --month 2026-01
-  python scripts/run_real_data_workflows.py --month 2026-01 --car-type yellow --max-day-zone-rows 5000
-  python scripts/run_real_data_workflows.py --sample-rows 100
+    python scripts/run_real_data_workflows.py --month 2026-01
+    python scripts/run_real_data_workflows.py --month 2026-01 --car-type yellow --max-day-zone-rows 5000
+    python scripts/run_real_data_workflows.py --sample-rows 100
 """
 
 from __future__ import annotations
@@ -15,9 +15,7 @@ from __future__ import annotations
 import argparse
 from dataclasses import asdict, dataclass
 from pathlib import Path
-import sys
-
-from sqlalchemy import text
+from time import perf_counter
 
 from src.batch_analytics.demand_heatmap import run_demand_heatmap_pipeline
 from src.batch_analytics.driver_earnings_optimization import (
@@ -28,15 +26,30 @@ from src.batch_analytics.supply_demand_imbalance import (
 )
 from src.db_interface.interface import DBInterface
 from src.kafka_consumer.message_handler import route_and_handle
+from src.real_data._schema_manager import SchemaManager
 from src.real_data.tlc_data_adapter import (
+    EventBundle,
     build_workflow1_events_from_tlc,
     load_tlc_month,
     load_tlc_sample,
 )
+from src.utils.logging import logger
 
-PROJECT_ROOT = Path(__file__).resolve().parents[1]
-if str(PROJECT_ROOT) not in sys.path:
-    sys.path.insert(0, str(PROJECT_ROOT))
+
+# ---------------------------------------------------------------------------
+# Project root
+# ---------------------------------------------------------------------------
+
+_PROJECT_ROOT = Path(__file__).resolve().parents[1]
+
+
+# Module-level schema manager singleton
+_schema_manager = SchemaManager(_PROJECT_ROOT)
+
+
+# ---------------------------------------------------------------------------
+# Data classes
+# ---------------------------------------------------------------------------
 
 
 @dataclass(frozen=True)
@@ -56,8 +69,21 @@ class RunSummary:
     workflow2_driver_assignment_rows: int
 
 
-def _parse_args() -> argparse.Namespace:
-    """Parse command-line arguments."""
+# ---------------------------------------------------------------------------
+# Argument parsing
+# ---------------------------------------------------------------------------
+
+
+def _parse_args(argv: list[str] | None = None) -> argparse.Namespace:
+    """Parse command-line arguments.
+
+    Args:
+        argv: Optional argument list (for testing). If None, uses
+            sys.argv.
+
+    Returns:
+        Parsed arguments namespace.
+    """
     parser = argparse.ArgumentParser(
         description="Execute workflow 1 + workflow 2 with NYC TLC taxi trip data"
     )
@@ -89,129 +115,106 @@ def _parse_args() -> argparse.Namespace:
         action="store_true",
         help="Do not truncate ingestion/dispatch tables before loading sample",
     )
-    return parser.parse_args()
+    return parser.parse_args(argv)
 
 
-def _reset_tables(db: DBInterface) -> None:
-    """Truncate ingestion and dispatch tables."""
-    table_names = [
-        "ingestion.raw_taxi_trips",
-        "ingestion.raw_vehicles",
-        "ingestion.raw_drivers",
-        "ingestion.ride_requests",
-        "dispatch.trip_summaries",
-        "dispatch.dispatch_recommendations",
-        "dispatch.zone_hotspots",
-        "dispatch.dispatch_demand_forecasts",
-        "dispatch.driver_shift_assignments",
-    ]
-
-    session = db.SessionLocal()
-    try:
-        for table in table_names:
-            session.execute(text(f"TRUNCATE TABLE {table} RESTART IDENTITY CASCADE"))
-        session.commit()
-    finally:
-        session.close()
+# ---------------------------------------------------------------------------
+# Schema helpers (thin wrappers — delegate to SchemaManager)
+# ---------------------------------------------------------------------------
 
 
 def _ensure_schema(db: DBInterface) -> None:
-    """Ensure that the required tables exist in the database, creating them if necessary."""
-    required_tables = [
-        "ingestion.raw_taxi_trips",
-        "ingestion.raw_vehicles",
-        "ingestion.raw_drivers",
-        "ingestion.ride_requests",
-        "dispatch.zone_hotspots",
-        "dispatch.dispatch_demand_forecasts",
-        "dispatch.driver_shift_assignments",
+    """Ensure required tables exist (delegates to 'SchemaManager')."""
+    _schema_manager.ensure_schema(db)
+
+
+def _reset_tables(db: DBInterface) -> None:
+    """Truncate all ingestion and dispatch tables (delegates to 'SchemaManager')."""
+    _schema_manager.reset_tables(db)
+
+
+# ---------------------------------------------------------------------------
+# Workflow runners
+# ---------------------------------------------------------------------------
+
+
+def _run_workflow1(db: DBInterface, event_bundle: EventBundle) -> None:
+    """Run workflow 1 by processing all event types from an 'EventBundle'.
+
+    Raises:
+        RuntimeError: If any event fails to route and handle.
+    """
+    t0 = perf_counter()
+
+    event_streams: list[tuple[list[dict], str]] = [
+        (event_bundle.vehicle_status_events, "vehicle.status"),
+        (event_bundle.driver_status_events, "driver.status"),
+        (event_bundle.taxi_trip_events, "taxi.trip.created"),
+        (event_bundle.dispatch_request_events, "dispatch.requested"),
     ]
 
-    session = db.SessionLocal()
-    try:
-        missing = []
-        for table_name in required_tables:
-            exists = session.execute(
-                text("SELECT to_regclass(:table_name)"), {"table_name": table_name}
-            ).scalar_one_or_none()
-            if exists is None:
-                missing.append(table_name)
+    for events, label in event_streams:
+        t_label = perf_counter()
+        for payload in events:
+            if not route_and_handle(payload["event_type"], payload, db):
+                raise RuntimeError(f"Workflow 1 failed for event type: {label}")
+        elapsed_ms = (perf_counter() - t_label) * 1000
+        logger.info(
+            "Workflow 1 event stream processed",
+            extra={
+                "extra_fields": {
+                    "event_type": label,
+                    "event_count": len(events),
+                    "duration_ms": round(elapsed_ms, 2),
+                }
+            },
+        )
 
-        if missing:
-            migration_path = (
-                PROJECT_ROOT / "migrations" / "20260623103000_dispatch_demo_schema.sql"
-            )
-            if not migration_path.exists():
-                raise FileNotFoundError(f"Migration file not found: {migration_path}")
-
-            schema_sql = migration_path.read_text()
-            session.execute(text(schema_sql))
-            session.commit()
-
-        raw_trip_columns = {
-            row[0]
-            for row in session.execute(
-                text(
-                    """
-                    SELECT column_name
-                    FROM information_schema.columns
-                    WHERE table_schema = 'ingestion' AND table_name = 'raw_taxi_trips'
-                    """
-                )
-            ).fetchall()
-        }
-
-        alter_statements = []
-        if "pickup_datetime" not in raw_trip_columns:
-            alter_statements.append(
-                "ALTER TABLE ingestion.raw_taxi_trips ADD COLUMN pickup_datetime TIMESTAMP WITH TIME ZONE"
-            )
-        if "dropoff_datetime" not in raw_trip_columns:
-            alter_statements.append(
-                "ALTER TABLE ingestion.raw_taxi_trips ADD COLUMN dropoff_datetime TIMESTAMP WITH TIME ZONE"
-            )
-        if "passenger_count" not in raw_trip_columns:
-            alter_statements.append(
-                "ALTER TABLE ingestion.raw_taxi_trips ADD COLUMN passenger_count INT"
-            )
-
-        for statement in alter_statements:
-            session.execute(text(statement))
-
-        if alter_statements:
-            session.commit()
-    finally:
-        session.close()
-
-
-def _run_workflow1(db: DBInterface, event_bundle) -> None:
-    """Run workflow 1 by processing vehicle, driver, taxi trip, and dispatch request events."""
-    for payload in event_bundle.vehicle_status_events:
-        if not route_and_handle(payload["event_type"], payload, db):
-            raise RuntimeError(f"Workflow 1 failed for event: {payload['event_type']}")
-
-    for payload in event_bundle.driver_status_events:
-        if not route_and_handle(payload["event_type"], payload, db):
-            raise RuntimeError(f"Workflow 1 failed for event: {payload['event_type']}")
-
-    for payload in event_bundle.taxi_trip_events:
-        if not route_and_handle(payload["event_type"], payload, db):
-            raise RuntimeError(f"Workflow 1 failed for event: {payload['event_type']}")
-
-    for payload in event_bundle.dispatch_request_events:
-        if not route_and_handle(payload["event_type"], payload, db):
-            raise RuntimeError(f"Workflow 1 failed for event: {payload['event_type']}")
+    total_ms = (perf_counter() - t0) * 1000
+    logger.info(
+        "Workflow 1 completed",
+        extra={"extra_fields": {"total_duration_ms": round(total_ms, 2)}},
+    )
 
 
 def _run_workflow2(db: DBInterface) -> None:
     """Run workflow 2 by executing batch analytics pipelines."""
-    # Workflow 2 batch analytics chain (three core objectives)
+    t0 = perf_counter()
+
     run_demand_heatmap_pipeline(db_interface=db, write_output=True)
+    t1 = perf_counter()
+    logger.info(
+        "Demand heatmap pipeline completed",
+        extra={"extra_fields": {"duration_ms": round((t1 - t0) * 1000, 2)}},
+    )
+
     run_supply_demand_imbalance_pipeline(db_interface=db, write_output=True)
+    t2 = perf_counter()
+    logger.info(
+        "Supply-demand imbalance pipeline completed",
+        extra={"extra_fields": {"duration_ms": round((t2 - t1) * 1000, 2)}},
+    )
+
     run_driver_earnings_optimization_pipeline(db_interface=db, write_output=True)
+    t3 = perf_counter()
+    logger.info(
+        "Driver earnings optimization pipeline completed",
+        extra={"extra_fields": {"duration_ms": round((t3 - t2) * 1000, 2)}},
+    )
+
+    total_ms = (perf_counter() - t0) * 1000
+    logger.info(
+        "Workflow 2 completed",
+        extra={"extra_fields": {"total_duration_ms": round(total_ms, 2)}},
+    )
 
 
-def _collect_summary(db: DBInterface, event_bundle) -> RunSummary:
+# ---------------------------------------------------------------------------
+# Summary collection
+# ---------------------------------------------------------------------------
+
+
+def _collect_summary(db: DBInterface, event_bundle: EventBundle) -> RunSummary:
     """Collect summary metrics after executing workflows."""
     taxi_trip_rows = len(db.bulk_read("TaxiTrip"))
     vehicle_rows = len(db.bulk_read("VehicleProfile"))
@@ -237,9 +240,19 @@ def _collect_summary(db: DBInterface, event_bundle) -> RunSummary:
     )
 
 
-def main() -> None:
-    """Main entry point for running real data workflows."""
-    args = _parse_args()
+# ---------------------------------------------------------------------------
+# Main entry point
+# ---------------------------------------------------------------------------
+
+
+def main(argv: list[str] | None = None) -> None:
+    """Main entry point for running real data workflows.
+
+    Args:
+        argv: Optional argument list (for testing). If 'None', uses
+            'sys.argv'.
+    """
+    args = _parse_args(argv)
 
     if args.month:
         tlc_df = load_tlc_month(
@@ -254,6 +267,7 @@ def main() -> None:
             car_type=args.car_type,
             seed=args.seed,
         )
+
     event_bundle = build_workflow1_events_from_tlc(
         tlc_trip_df=tlc_df,
         vehicles_per_zone=args.driver_vehicle_pool,
@@ -263,8 +277,7 @@ def main() -> None:
     if not event_bundle.taxi_trip_events:
         raise RuntimeError("No trip events were generated from real-data sample")
 
-    db = DBInterface.from_settings()
-    try:
+    with DBInterface.from_settings() as db:
         _ensure_schema(db)
         if not args.skip_reset:
             _reset_tables(db)
@@ -273,9 +286,10 @@ def main() -> None:
         _run_workflow2(db)
 
         summary = _collect_summary(db, event_bundle)
-        print(asdict(summary))
-    finally:
-        db.close()
+        logger.info(
+            "Workflow execution completed",
+            extra={"extra_fields": asdict(summary)},
+        )
 
 
 if __name__ == "__main__":

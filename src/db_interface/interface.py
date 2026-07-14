@@ -369,3 +369,27 @@ class DBInterface:
         """Close database connections and clean up resources."""
         self.engine.dispose()
         logger.info("Database connections closed")
+
+    def __enter__(self) -> "DBInterface":
+        """Enter context manager — returns self for use in with blocks.
+
+        Usage::
+
+            with DBInterface.from_settings() as db:
+                db.health_check()
+        """
+        return self
+
+    def __exit__(
+        self,
+        exc_type: type[BaseException] | None,
+        exc_val: BaseException | None,
+        exc_tb: object,
+    ) -> bool:
+        """Exit context manager — always closes the database connection.
+
+        Returns False so any exception that occurred inside the block
+        propagates naturally.
+        """
+        self.close()
+        return False
