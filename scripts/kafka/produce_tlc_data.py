@@ -26,11 +26,10 @@ from src.real_data.tlc_data_adapter import (
     build_workflow1_events_from_tlc,
     load_tlc_month,
 )
+from src.utils.logging import logger
 
-# Resolve project root for sys.path
-PROJECT_ROOT = Path(__file__).resolve().parents[2]
-if str(PROJECT_ROOT) not in sys.path:
-    sys.path.insert(0, str(PROJECT_ROOT))
+# Resolve project root for sys.path (guarded — only inserts when necessary)
+_PROJECT_ROOT = Path(__file__).resolve().parents[2]
 
 # ---------------------------------------------------------------------------
 # Constants
@@ -45,7 +44,7 @@ EVENT_TOPIC_MAP: dict[str, str] = {
 
 DEFAULT_BOOTSTRAP_SERVERS = "127.0.0.1:9092"
 DEFAULT_BATCH_SIZE = 5000
-DEFAULT_VEHICLES_PER_ZONE = 200
+DEFAULT_TOTAL_FLEET_SIZE = 5000
 
 
 # ---------------------------------------------------------------------------
@@ -78,10 +77,10 @@ def parse_args(argv: Optional[list[str]] = None) -> argparse.Namespace:
         help="Cap number of trip rows for local testing (default: all rows)",
     )
     parser.add_argument(
-        "--vehicles-per-zone",
+        "--total-fleet-size",
         type=int,
-        default=DEFAULT_VEHICLES_PER_ZONE,
-        help=f"Number of synthetic vehicles/drivers per zone (default: {DEFAULT_VEHICLES_PER_ZONE})",
+        default=DEFAULT_TOTAL_FLEET_SIZE,
+        help=f"Total synthetic fleet size distributed across zones (default: {DEFAULT_TOTAL_FLEET_SIZE})",
     )
     parser.add_argument(
         "--seed",
@@ -116,9 +115,12 @@ def parse_args(argv: Optional[list[str]] = None) -> argparse.Namespace:
 
 
 def _delivery_callback(err: object, _: object) -> None:
-    """Kafka delivery callback — logs errors to stderr."""
+    """Kafka delivery callback — logs errors via the project logger."""
     if err is not None:
-        print(f"  Kafka delivery error: {err}", file=sys.stderr)
+        logger.error(
+            "Kafka delivery error",
+            extra={"extra_fields": {"error": str(err)}},
+        )
 
 
 def _publish_events(
@@ -144,11 +146,29 @@ def _publish_events(
         if (i + 1) % batch_size == 0:
             producer.flush()
             pct = (i + 1) / total * 100
-            print(f"  {label}: {i + 1}/{total} ({pct:.0f}%) ...")
+            logger.info(
+                f"{label} publish progress",
+                extra={
+                    "extra_fields": {
+                        "label": label,
+                        "published": i + 1,
+                        "total": total,
+                        "percent": round(pct, 0),
+                    }
+                },
+            )
 
     # Final flush for remaining
     producer.flush()
-    print(f"  {label}: {total}/{total} (100%) — done")
+    logger.info(
+        f"{label} publish complete",
+        extra={
+            "extra_fields": {
+                "label": label,
+                "published": total,
+            }
+        },
+    )
     return total
 
 
@@ -156,7 +176,7 @@ def publish_to_kafka(
     month: str,
     car_type: str = "yellow",
     max_rows: int | None = None,
-    vehicles_per_zone: int = DEFAULT_VEHICLES_PER_ZONE,
+    vehicles_per_zone: int = DEFAULT_TOTAL_FLEET_SIZE,
     seed: int = 7,
     bootstrap_servers: str = DEFAULT_BOOTSTRAP_SERVERS,
     batch_size: int = DEFAULT_BATCH_SIZE,
@@ -169,36 +189,56 @@ def publish_to_kafka(
     cache_path = Path(cache_dir) if cache_dir else None
 
     # --- Load data ---
-    print(f"\nLoading TLC {car_type} taxi data for {month} ...")
+    logger.info(
+        "Loading TLC taxi data",
+        extra={
+            "extra_fields": {
+                "car_type": car_type,
+                "month": month,
+            }
+        },
+    )
     start_time = time.time()
 
     tlc_df = load_tlc_month(
         month=month,
         car_type=car_type,
         max_rows=max_rows,
-        vehicles_per_zone=vehicles_per_zone,
         cache_dir=cache_path,
         seed=seed,
     )
     load_elapsed = time.time() - start_time
-    print(f"Loaded {len(tlc_df):,} trip records in {load_elapsed:.1f}s")
+    logger.info(
+        "TLC trip records loaded",
+        extra={
+            "extra_fields": {
+                "row_count": len(tlc_df),
+                "duration_seconds": round(load_elapsed, 1),
+            }
+        },
+    )
 
     # --- Build events ---
-    print("Building workflow events ...")
+    logger.info("Building workflow events from trip records")
     build_start = time.time()
 
     event_bundle = build_workflow1_events_from_tlc(
         tlc_trip_df=tlc_df,
-        vehicles_per_zone=vehicles_per_zone,
+        total_fleet_size=vehicles_per_zone,
         seed=seed,
     )
     build_elapsed = time.time() - build_start
-    print(
-        f"Built {len(event_bundle.vehicle_status_events)} vehicle, "
-        f"{len(event_bundle.driver_status_events)} driver, "
-        f"{len(event_bundle.taxi_trip_events):,} trip, "
-        f"{len(event_bundle.dispatch_request_events):,} dispatch events "
-        f"in {build_elapsed:.1f}s"
+    logger.info(
+        "Workflow events built",
+        extra={
+            "extra_fields": {
+                "vehicle_events": len(event_bundle.vehicle_status_events),
+                "driver_events": len(event_bundle.driver_status_events),
+                "trip_events": len(event_bundle.taxi_trip_events),
+                "dispatch_events": len(event_bundle.dispatch_request_events),
+                "duration_seconds": round(build_elapsed, 1),
+            }
+        },
     )
 
     # --- Create Kafka producer ---
@@ -212,7 +252,14 @@ def publish_to_kafka(
 
     try:
         # Publish vehicle status events first (vehicles must exist before trips)
-        print(f"\nPublishing to Kafka at {bootstrap_servers} ...")
+        logger.info(
+            "Publishing events to Kafka",
+            extra={
+                "extra_fields": {
+                    "bootstrap_servers": bootstrap_servers,
+                }
+            },
+        )
         pub_start = time.time()
 
         counts["vehicle.status"] = _publish_events(
@@ -258,10 +305,22 @@ def publish_to_kafka(
             if (i + 1) % batch_size == 0:
                 producer.flush()
                 pct = (i + 1) / total_trips * 100
-                print(f"  Trips + dispatch: {i + 1}/{total_trips} ({pct:.0f}%) ...")
+                logger.info(
+                    "Trips + dispatch publish progress",
+                    extra={
+                        "extra_fields": {
+                            "published": i + 1,
+                            "total": total_trips,
+                            "percent": round(pct, 0),
+                        }
+                    },
+                )
 
         producer.flush()
-        print(f"  Trips + dispatch: {total_trips}/{total_trips} (100%) — done")
+        logger.info(
+            "Trips + dispatch publish complete",
+            extra={"extra_fields": {"published": total_trips}},
+        )
 
         counts["taxi.trip"] = trip_count
         counts["dispatch.requested"] = disp_count
@@ -270,14 +329,16 @@ def publish_to_kafka(
         total_elapsed = time.time() - start_time
 
         # --- Summary ---
-        print(f"\n{'=' * 60}")
-        print(
-            f"  Publishing complete in {pub_elapsed:.1f}s (total: {total_elapsed:.1f}s)"
+        logger.info(
+            "TLC data publishing complete",
+            extra={
+                "extra_fields": {
+                    "publish_duration_seconds": round(pub_elapsed, 1),
+                    "total_duration_seconds": round(total_elapsed, 1),
+                    "events_by_topic": counts,
+                }
+            },
         )
-        print("  Events published by topic:")
-        for topic, count in counts.items():
-            print(f"    {topic}: {count:,}")
-        print(f"{'=' * 60}\n")
 
     except Exception:
         producer.flush()
@@ -300,17 +361,21 @@ def main(argv: Optional[list[str]] = None) -> None:
             month=args.month,
             car_type=args.car_type,
             max_rows=args.max_rows,
-            vehicles_per_zone=args.vehicles_per_zone,
+            vehicles_per_zone=args.total_fleet_size,
             seed=args.seed,
             bootstrap_servers=args.bootstrap_servers,
             batch_size=args.batch_size,
             cache_dir=args.cache_dir,
         )
     except KeyboardInterrupt:
-        print("\nInterrupted by user.", file=sys.stderr)
+        logger.warning("Interrupted by user")
         sys.exit(130)
     except Exception as exc:
-        print(f"\nError: {exc}", file=sys.stderr)
+        logger.error(
+            "TLC Kafka producer failed",
+            extra={"extra_fields": {"error": str(exc)}},
+            exc_info=True,
+        )
         sys.exit(1)
 
 

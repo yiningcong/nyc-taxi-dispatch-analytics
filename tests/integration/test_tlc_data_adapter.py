@@ -5,7 +5,9 @@ import pandas as pd
 import pytest
 
 from src.models.schemas import validate_kafka_message
-from src.real_data._event_builder import _generate_vehicle_driver_pools
+from src.real_data._event_builder import (
+    _generate_vehicle_driver_pools,
+)
 from src.real_data.tlc_data_adapter import (
     _build_zone_map,
     _make_request_id,
@@ -62,7 +64,7 @@ def test_sanitize_zone():
     """Sanitise zone names into safe identifier fragments."""
     assert _sanitize_zone("JFK Airport") == "jfk-airport"
     assert _sanitize_zone("East Harlem North") == "east-harlem-north"
-    assert _sanitize_zone("St. George/Tompkinsville") == "st.-george-tompkinsville"
+    assert _sanitize_zone("St. George/Tompkinsville") == "st-george-tompkinsville"
     assert _sanitize_zone("  LaGuardia Airport  ") == "laguardia-airport"
 
 
@@ -100,20 +102,24 @@ def test_make_request_id_deterministic():
 def test_generate_vehicle_driver_pools():
     """Generates correct number of vehicle and driver IDs."""
     zones = ["JFK Airport", "Midtown Center", "Upper East Side North"]
-    vehicles_per_zone = 5
-    v_ids, d_ids = _generate_vehicle_driver_pools(zones, vehicles_per_zone)
+    per_zone = 5
+    zone_counts = {z: per_zone for z in zones}
+    v_ids, d_ids, v_zones = _generate_vehicle_driver_pools(zone_counts)
 
-    expected_count = len(zones) * vehicles_per_zone
+    expected_count = len(zones) * per_zone
     assert len(v_ids) == expected_count
     assert len(d_ids) == expected_count
+    assert len(v_zones) == expected_count
 
     # First vehicle in first zone
     assert v_ids[0] == "veh-tlc-jfk-airport-0000"
     assert d_ids[0] == "drv-tlc-jfk-airport-0000"
+    assert v_zones[0] == zones[0]
 
     # Last vehicle in last zone
     last_zone = _sanitize_zone(zones[-1])
     assert v_ids[-1] == f"veh-tlc-{last_zone}-0004"
+    assert v_zones[-1] == zones[-1]
 
     # All IDs are unique
     assert len(set(v_ids)) == expected_count
@@ -147,7 +153,7 @@ def test_build_zone_map():
 def test_build_workflow1_events_empty_dataframe():
     """Empty DataFrame returns an empty EventBundle."""
     empty_df = pd.DataFrame()
-    bundle = build_workflow1_events_from_tlc(empty_df, vehicles_per_zone=10, seed=7)
+    bundle = build_workflow1_events_from_tlc(empty_df, total_fleet_size=10, seed=7)
     assert bundle.taxi_trip_events == []
     assert bundle.vehicle_status_events == []
     assert bundle.driver_status_events == []
@@ -158,7 +164,7 @@ def test_build_workflow1_events_missing_columns():
     """Missing required columns raises a clear ValueError."""
     bad_df = pd.DataFrame({"wrong_column": [1, 2, 3]})
     with pytest.raises(ValueError, match="missing required columns"):
-        build_workflow1_events_from_tlc(bad_df, vehicles_per_zone=10, seed=7)
+        build_workflow1_events_from_tlc(bad_df, total_fleet_size=10, seed=7)
 
 
 # ---------------------------------------------------------------------------
@@ -169,15 +175,15 @@ def test_build_workflow1_events_missing_columns():
 def test_build_workflow1_events_from_minimal_df():
     """Builds correct EventBundle from a synthetic TLC-like DataFrame."""
     df = _make_minimal_tlc_df(num_rows=10, seed=42)
-    bundle = build_workflow1_events_from_tlc(df, vehicles_per_zone=3, seed=42)
+    fleet_size = 30  # total across all zones, ~3 per zone for ~10 zones
+    bundle = build_workflow1_events_from_tlc(df, total_fleet_size=fleet_size, seed=42)
 
     # Should have 10 taxi trip events and 10 dispatch request events
     assert len(bundle.taxi_trip_events) == 10
     assert len(bundle.dispatch_request_events) == 10
 
-    # Vehicle & driver count = unique_zones * vehicles_per_zone
-    unique_zones = df["pickup_zone_name"].nunique()
-    expected_pool = unique_zones * 3
+    # Vehicle & driver count = total_fleet_size (distributed proportionally)
+    expected_pool = fleet_size
     assert len(bundle.vehicle_status_events) == expected_pool
     assert len(bundle.driver_status_events) == expected_pool
 
@@ -206,8 +212,8 @@ def test_deterministic_event_generation():
     """Same seed + same DataFrame → identical events."""
     df = _make_minimal_tlc_df(num_rows=5, seed=11)
 
-    bundle1 = build_workflow1_events_from_tlc(df, vehicles_per_zone=2, seed=11)
-    bundle2 = build_workflow1_events_from_tlc(df, vehicles_per_zone=2, seed=11)
+    bundle1 = build_workflow1_events_from_tlc(df, total_fleet_size=25, seed=11)
+    bundle2 = build_workflow1_events_from_tlc(df, total_fleet_size=25, seed=11)
 
     # Trip IDs should match
     ids1 = [e["trip_id"] for e in bundle1.taxi_trip_events]
@@ -224,8 +230,8 @@ def test_different_seed_different_assignments():
     """Different seeds produce different vehicle/driver assignments."""
     df = _make_minimal_tlc_df(num_rows=5, seed=11)
 
-    bundle1 = build_workflow1_events_from_tlc(df, vehicles_per_zone=2, seed=1)
-    bundle2 = build_workflow1_events_from_tlc(df, vehicles_per_zone=2, seed=2)
+    bundle1 = build_workflow1_events_from_tlc(df, total_fleet_size=25, seed=1)
+    bundle2 = build_workflow1_events_from_tlc(df, total_fleet_size=25, seed=2)
 
     driver_ids1 = [e["driver_id"] for e in bundle1.taxi_trip_events]
     driver_ids2 = [e["driver_id"] for e in bundle2.taxi_trip_events]
@@ -241,7 +247,7 @@ def test_different_seed_different_assignments():
 def test_event_payloads_validate_against_schemas():
     """Generated events pass Pydantic schema validation."""
     df = _make_minimal_tlc_df(num_rows=5, seed=99)
-    bundle = build_workflow1_events_from_tlc(df, vehicles_per_zone=2, seed=99)
+    bundle = build_workflow1_events_from_tlc(df, total_fleet_size=25, seed=99)
 
     # Validate trip events
     for payload in bundle.taxi_trip_events[:5]:
@@ -305,17 +311,19 @@ def test_build_workflow1_events_from_real_rows():
     """Builds events from a small real TLC sample and verifies shapes."""
     sample_df = load_tlc_sample(sample_rows=5, seed=11)
 
-    bundle = build_workflow1_events_from_tlc(sample_df, vehicles_per_zone=2, seed=11)
+    fleet_size = 50
+    bundle = build_workflow1_events_from_tlc(
+        sample_df, total_fleet_size=fleet_size, seed=11
+    )
 
     assert len(bundle.taxi_trip_events) == len(sample_df)
     assert len(bundle.dispatch_request_events) == len(sample_df)
     assert len(bundle.vehicle_status_events) > 0
     assert len(bundle.driver_status_events) > 0
 
-    # Vehicle/driver pool size should equal unique zones × vehicles_per_zone
-    unique_zones = sample_df["pickup_zone_name"].nunique()
-    assert len(bundle.vehicle_status_events) == unique_zones * 2
-    assert len(bundle.driver_status_events) == unique_zones * 2
+    # Vehicle/driver pool size should equal total_fleet_size
+    assert len(bundle.vehicle_status_events) == fleet_size
+    assert len(bundle.driver_status_events) == fleet_size
 
 
 def test_load_tlc_sample_deterministic():
@@ -349,7 +357,7 @@ def test_tlc_eventbundle_compatible_with_message_handler(test_db_interface):
     from src.kafka_consumer.message_handler import route_and_handle
 
     df = _make_minimal_tlc_df(num_rows=3, seed=77)
-    bundle = build_workflow1_events_from_tlc(df, vehicles_per_zone=2, seed=77)
+    bundle = build_workflow1_events_from_tlc(df, total_fleet_size=15, seed=77)
 
     db = test_db_interface
 

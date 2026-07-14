@@ -34,6 +34,7 @@ from src.real_data._constants import (
 from src.real_data._event_builder import (
     _build_trip_and_dispatch_events_from_rows,
     _build_vehicle_driver_status_events,
+    _compute_zone_vehicle_allocation,
     _generate_vehicle_driver_pools,
     _validate_dataframe_columns,
 )
@@ -89,11 +90,22 @@ def _ensure_cache_dir(cache_dir: Path) -> None:
 # ---------------------------------------------------------------------------
 
 
-def _sanitize_zone(zone_name: str) -> str:
-    """Normalize a zone name into a safe identifier fragment."""
-    return (
-        zone_name.strip().lower().replace(" ", "-").replace("/", "-").replace("'", "")
+def _sanitize_zone(zone_name: str, max_length: int = 35) -> str:
+    """Normalize a zone name into a safe identifier fragment.
+
+    The result is truncated to *max_length* so that IDs built from it
+    (e.g. ``veh-tlc-{zone}-0000``) stay within column width limits
+    (the schema uses ``VARCHAR(50)`` for vehicle/driver IDs).
+    """
+    sanitized = (
+        zone_name.strip()
+        .lower()
+        .replace(" ", "-")
+        .replace("/", "-")
+        .replace("'", "")
+        .replace(".", "")
     )
+    return sanitized[:max_length]
 
 
 def _make_trip_id(
@@ -169,10 +181,10 @@ def _download_zone_lookup(cache_dir: Path | None = None) -> pd.DataFrame:
 
 @retry_with_backoff(
     config=_TLC_DOWNLOAD_RETRY_CONFIG,
-    retryable_exceptions=(HTTPError, URLError),
+    retryable_exceptions=(URLError,),
 )
 def _fetch_zone_lookup(url: str, dest: Path) -> None:
-    """Download the zone lookup CSV to *dest* (with retry)."""
+    """Download the zone lookup CSV to *dest* (retries on network errors only)."""
     urlretrieve(url, dest)
 
 
@@ -243,10 +255,10 @@ def _download_parquet(
 
 @retry_with_backoff(
     config=_TLC_DOWNLOAD_RETRY_CONFIG,
-    retryable_exceptions=(HTTPError, URLError),
+    retryable_exceptions=(URLError,),
 )
 def _fetch_parquet(url: str, dest: Path) -> None:
-    """Download a Parquet file from *url* to *dest* (with retry)."""
+    """Download a Parquet file from *url* to *dest* (retries on network errors only)."""
     urlretrieve(url, dest)
 
 
@@ -347,11 +359,34 @@ def load_tlc_sample(
         cache_dir: Cache directory override.
         seed: Random seed for reproducible sampling.
     """
+    cache_dir = cache_dir or _get_default_cache_dir()
     now = datetime.now()
     attempted: list[str] = []
     last_error: Exception | None = None
 
-    for offset in range(6):  # try last 6 months
+    # Check cache first — skip downloads entirely if any cached file exists.
+    # This avoids pointless HTTP 403 retries when the TLC CDN blocks requests.
+    for offset in range(6):
+        year = now.year
+        month_num = now.month - offset
+        while month_num < 1:
+            month_num += 12
+            year -= 1
+        cache_file = cache_dir / f"{car_type}_tripdata_{year}-{month_num:02d}.parquet"
+        if cache_file.exists():
+            logger.debug(
+                "Found cached Parquet; loading directly",
+                extra={"extra_fields": {"cache_path": str(cache_file)}},
+            )
+            return load_tlc_month(
+                month=f"{year}-{month_num:02d}",
+                car_type=car_type,
+                max_rows=sample_rows,
+                cache_dir=cache_dir,
+                seed=seed,
+            )
+
+    for offset in range(6):  # try last 6 months, downloading as needed
         year = now.year
         month_num = now.month - offset
         while month_num < 1:
@@ -382,7 +417,7 @@ def load_tlc_sample(
 
 def build_workflow1_events_from_tlc(
     tlc_trip_df: pd.DataFrame,
-    vehicles_per_zone: int = 200,
+    total_fleet_size: int = 5000,
     seed: int = 7,
 ) -> EventBundle:
     """Convert cleaned TLC trip DataFrame into an EventBundle.
@@ -391,8 +426,10 @@ def build_workflow1_events_from_tlc(
     - one taxi.trip.created event (with real pickup/dropoff, distance, fare)
     - one dispatch.requested event (at the same pickup zone and time)
 
-    Synthetic vehicle and driver status events are generated once per unique
-    zone in the data.
+    A synthetic fleet of vehicles and drivers is generated because the real
+    TLC data has no fleet information.  Vehicles are allocated to zones in
+    proportion to each zone's share of total trips, so high-demand zones
+    (e.g. Midtown) receive more supply than low-demand zones.
 
     Args:
         tlc_trip_df: Cleaned DataFrame from load_tlc_month or
@@ -400,39 +437,47 @@ def build_workflow1_events_from_tlc(
             dropoff_zone_name, pickup_datetime, dropoff_datetime,
             passenger_count, trip_distance_miles, fare_amount,
             tip_amount, PULocationID, DOLocationID.
-        vehicles_per_zone: How many synthetic vehicles (and drivers) to
-            create for each unique zone present in the data.
+        total_fleet_size: Total number of synthetic vehicles (and drivers)
+            to distribute across zones.  Defaults to 5000 — a reasonable
+            fleet for NYC-scale operations.
         seed: Seed for deterministic ID generation and event ordering.
 
     Returns:
-        EventBundl with four event lists ready for Kafka or direct DB ingest.
+        EventBundle with four event lists ready for Kafka or direct DB ingest.
     """
     if tlc_trip_df.empty:
         return EventBundle([], [], [], [])
 
-    vehicles_per_zone = max(1, vehicles_per_zone)
+    total_fleet_size = max(1, total_fleet_size)
 
     # Validate input DataFrame
     _validate_dataframe_columns(tlc_trip_df, _REQUIRED_TLC_COLUMNS)
 
-    # Extract unique zones from pickup locations
-    unique_zones = sorted(tlc_trip_df[_COL_PICKUP_ZONE_NAME].dropna().unique())
-    if not unique_zones:
+    # Count trips per zone to drive fleet allocation
+    trip_counts: dict[str, int] = {
+        str(zone): int(count)
+        for zone, count in tlc_trip_df[_COL_PICKUP_ZONE_NAME].value_counts().items()
+    }
+    if not trip_counts:
         return EventBundle([], [], [], [])
 
-    # Build vehicle & driver ID pools
-    vehicle_ids, driver_ids = _generate_vehicle_driver_pools(
-        zones=unique_zones,
-        vehicles_per_zone=vehicles_per_zone,
+    # Allocate fleet proportional to trip volume per zone
+    zone_vehicle_counts = _compute_zone_vehicle_allocation(
+        trip_counts=trip_counts,
+        total_fleet_size=total_fleet_size,
+    )
+
+    # Build vehicle & driver ID pools with per-zone counts
+    vehicle_ids, driver_ids, vehicle_zones = _generate_vehicle_driver_pools(
+        zone_vehicle_counts=zone_vehicle_counts,
     )
     pool_size = len(vehicle_ids)
 
-    # Generate status events (one per pool member)
+    # Generate status events (one per pool member, zoned correctly)
     vehicle_status_events, driver_status_events = _build_vehicle_driver_status_events(
-        unique_zones=unique_zones,
-        vehicles_per_zone=vehicles_per_zone,
         vehicle_ids=vehicle_ids,
         driver_ids=driver_ids,
+        vehicle_zones=vehicle_zones,
     )
 
     # Generate trip & dispatch events (one pair per row)
