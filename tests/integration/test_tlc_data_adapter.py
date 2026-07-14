@@ -5,9 +5,9 @@ import pandas as pd
 import pytest
 
 from src.models.schemas import validate_kafka_message
+from src.real_data._event_builder import _generate_vehicle_driver_pools
 from src.real_data.tlc_data_adapter import (
     _build_zone_map,
-    _generate_vehicle_driver_pools,
     _make_request_id,
     _make_trip_id,
     _sanitize_zone,
