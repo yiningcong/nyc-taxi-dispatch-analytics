@@ -2,6 +2,13 @@
 
 Converts normalised trip rows into Kafka-compatible event payloads:
 taxi.trip.created, dispatch.requested, vehicle.status, and driver.status.
+
+The fleet is synthesised because the real TLC trip records contain no
+vehicle or driver identifiers.  Vehicle counts are allocated to zones
+in proportion to each zone's share of total trips, so high-demand zones
+(Midtown) receive more vehicles than low-demand zones (residential areas).
+This mirrors how a ride-hailing dispatch system positions supply to match
+demand.
 """
 
 from datetime import datetime, timezone
@@ -21,28 +28,96 @@ from src.real_data._constants import (
 )
 
 
-def _generate_vehicle_driver_pools(
-    zones: list[str],
-    vehicles_per_zone: int,
-) -> tuple[list[str], list[str]]:
-    """Generate deterministic vehicle and driver ID pools organised by zone.
+def _compute_zone_vehicle_allocation(
+    trip_counts: dict[str, int],
+    total_fleet_size: int,
+) -> dict[str, int]:
+    """Allocate a synthetic fleet to zones proportional to trip volume.
+
+    Each zone receives at least 1 vehicle.  The remaining fleet is
+    distributed according to each zone's share of total trips using
+    the largest-remainder method, so the sum is guaranteed to equal
+    *total_fleet_size* and high-demand zones get proportionally more
+    supply.
+
+    Args:
+        trip_counts: Mapping of zone name to trip count.
+        total_fleet_size: Total number of vehicles (and drivers) to
+            allocate across all zones.
 
     Returns:
-        (vehicle_ids, driver_ids) — parallel lists of equal length, where each
-        position corresponds to a (zone, index) pair.
+        Mapping of zone name to allocated vehicle count.
+    """
+    num_zones = len(trip_counts)
+    if num_zones == 0:
+        return {}
+
+    total_trips = sum(trip_counts.values())
+
+    # Every zone gets at least 1
+    if total_fleet_size <= num_zones:
+        # Not enough fleet for every zone; give 1 to the busiest zones
+        sorted_zones = sorted(trip_counts, key=trip_counts.get, reverse=True)
+        return {
+            zone: (1 if i < total_fleet_size else 0)
+            for i, zone in enumerate(sorted_zones)
+        }
+
+    # Step 1: give every zone a floor of 1
+    allocation: dict[str, int] = {zone: 1 for zone in trip_counts}
+    remaining = total_fleet_size - num_zones
+
+    # Step 2: proportional allocation using largest-remainder method
+    if total_trips > 0:
+        fractions: list[tuple[float, float, str]] = []
+        for zone, count in trip_counts.items():
+            exact = remaining * count / total_trips
+            floor = int(exact)
+            allocation[zone] += floor
+            fractions.append((exact - floor, exact, zone))
+
+        # Distribute leftover seats to zones with largest fractional remainder
+        leftover = remaining - sum(int(f[1]) for f in fractions)
+        fractions.sort(key=lambda x: x[0], reverse=True)
+        for i in range(leftover):
+            zone = fractions[i][2]
+            allocation[zone] += 1
+
+    return allocation
+
+
+def _generate_vehicle_driver_pools(
+    zone_vehicle_counts: dict[str, int],
+) -> tuple[list[str], list[str], list[str]]:
+    """Generate deterministic vehicle and driver ID pools per zone.
+
+    Each zone receives exactly the number of vehicles/drivers specified
+    in *zone_vehicle_counts*, producing parallel ID lists and a companion
+    zone list so downstream code knows which zone each asset belongs to.
+
+    Args:
+        zone_vehicle_counts: Mapping of zone name → number of
+            vehicles/drivers to create for that zone.
+
+    Returns:
+        ``(vehicle_ids, driver_ids, vehicle_zones)`` — three parallel
+        lists of equal length.  ``vehicle_zones[i]`` is the zone for
+        ``vehicle_ids[i]`` and ``driver_ids[i]``.
     """
     from src.real_data.tlc_data_adapter import _sanitize_zone
 
     vehicle_ids: list[str] = []
     driver_ids: list[str] = []
+    vehicle_zones: list[str] = []
 
-    for zone in zones:
+    for zone, count in sorted(zone_vehicle_counts.items()):
         safe = _sanitize_zone(zone)
-        for idx in range(vehicles_per_zone):
+        for idx in range(count):
             vehicle_ids.append(f"{_VEHICLE_ID_PREFIX}{safe}-{idx:04d}")
             driver_ids.append(f"{_DRIVER_ID_PREFIX}{safe}-{idx:04d}")
+            vehicle_zones.append(zone)
 
-    return vehicle_ids, driver_ids
+    return vehicle_ids, driver_ids, vehicle_zones
 
 
 def _validate_dataframe_columns(
@@ -67,18 +142,16 @@ def _validate_dataframe_columns(
 
 
 def _build_vehicle_driver_status_events(
-    unique_zones: list[str],
-    vehicles_per_zone: int,
     vehicle_ids: list[str],
     driver_ids: list[str],
+    vehicle_zones: list[str],
 ) -> tuple[list[dict], list[dict]]:
     """Generate one vehicle.status and one driver.status event per pool member.
 
     Args:
-        unique_zones: Sorted list of unique zone names.
-        vehicles_per_zone: Vehicles (and drivers) per zone.
         vehicle_ids: Ordered list of vehicle IDs.
         driver_ids: Ordered list of driver IDs (parallel to *vehicle_ids*).
+        vehicle_zones: Ordered list of zone names (parallel to *vehicle_ids*).
 
     Returns:
         ``(vehicle_status_events, driver_status_events)`` tuple.
@@ -87,12 +160,7 @@ def _build_vehicle_driver_status_events(
     vehicle_status_events: list[dict] = []
     driver_status_events: list[dict] = []
 
-    for idx, (vid, did) in enumerate(zip(vehicle_ids, driver_ids)):
-        # Cluster assets into zones without causing indexing errors
-        # when running out of unique zones.
-        zone_idx = idx // vehicles_per_zone
-        zone = unique_zones[zone_idx % len(unique_zones)]
-
+    for vid, did, zone in zip(vehicle_ids, driver_ids, vehicle_zones):
         vehicle_status_events.append(
             {
                 "event_type": _EVENT_VEHICLE_STATUS,

@@ -4,15 +4,17 @@ Downloads Parquet files from the official NYC TLC cloudfront CDN and
 converts real trip records into Kafka-compatible event payloads, then
 runs the full batch analytics pipeline.
 
-Usage:
+Usage::
+
     python scripts/run_real_data_workflows.py --month 2026-01
     python scripts/run_real_data_workflows.py --month 2026-01 --car-type yellow --max-day-zone-rows 5000
-    python scripts/run_real_data_workflows.py --sample-rows 100
+    python scripts/run_real_data_workflows.py --sample-rows 10
 """
 
 from __future__ import annotations
 
 import argparse
+import sys
 from dataclasses import asdict, dataclass
 from pathlib import Path
 from time import perf_counter
@@ -36,11 +38,11 @@ from src.real_data.tlc_data_adapter import (
 from src.utils.logging import logger
 
 
-# ---------------------------------------------------------------------------
-# Project root
-# ---------------------------------------------------------------------------
-
+# Ensure ``src`` is importable when the script is run directly (``python
+# scripts/...``), without requiring the project to be installed as a package.
 _PROJECT_ROOT = Path(__file__).resolve().parents[1]
+if str(_PROJECT_ROOT) not in sys.path:
+    sys.path.insert(0, str(_PROJECT_ROOT))
 
 
 # Module-level schema manager singleton
@@ -108,7 +110,7 @@ def _parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         help="Maximum total trip rows to load (for local testing).",
     )
     parser.add_argument("--sample-rows", type=int, default=60)
-    parser.add_argument("--driver-vehicle-pool", type=int, default=40)
+    parser.add_argument("--total-fleet-size", type=int, default=5000)
     parser.add_argument("--seed", type=int, default=7)
     parser.add_argument(
         "--skip-reset",
@@ -270,7 +272,7 @@ def main(argv: list[str] | None = None) -> None:
 
     event_bundle = build_workflow1_events_from_tlc(
         tlc_trip_df=tlc_df,
-        vehicles_per_zone=args.driver_vehicle_pool,
+        total_fleet_size=args.total_fleet_size,
         seed=args.seed,
     )
 
